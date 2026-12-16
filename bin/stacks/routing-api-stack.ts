@@ -82,8 +82,8 @@ export class RoutingAPIStack extends cdk.Stack {
       graphBearerToken_ARB?: string
       graphBearerToken_BASE?: string
       graphBearerToken_UNICHAIN?: string
-      uniGraphQLEndpoint: string
-      uniGraphQLHeaderOrigin: string
+      uniGraphQLEndpoint?: string
+      uniGraphQLHeaderOrigin?: string
     }
   ) {
     super(parent, name, props)
@@ -312,12 +312,12 @@ export class RoutingAPIStack extends cdk.Stack {
     })
     quote.addMethod('GET', lambdaIntegration)
 
-    const enable_alarm = false;
+    const enable_alarm = false
     if (!enable_alarm || process.env.ENABLE_ALARMS === 'false') {
       this.url = new CfnOutput(this, 'Url', {
         value: api.url,
       })
-      return;
+      return
     }
     // All alarms default to GreaterThanOrEqualToThreshold for when to be triggered.
     const apiAlarm5xxSev2 = new aws_cloudwatch.Alarm(this, 'RoutingAPI-SEV2-5XXAlarm', {

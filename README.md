@@ -42,12 +42,11 @@ The best way to develop and test the API is to deploy your own instance to AWS.
    TENDERLY_NODE_API_KEY = '' # For enabling Tenderly node-level RPC access
    ALCHEMY_QUERY_KEY = '' # For Alchemy subgraph query access
    ALCHEMY_QUERY_KEY_2 = '' # For Alchemy subgraph query access
-   GQL_URL = '' # The GraphQL endpoint url, for Uniswap graphql query access
-   GQL_H_ORGN = '' # The GraphQL header origin, for Uniswap graphql query access
    ```
-3. Install and build the package
+3. Follow the [local archive setup](vendor/ring-protocol/README.md) before installing this draft.
+
    ```
-   npm install && npm run build
+   npm ci --ignore-scripts && npm run build
    ```
 
    Robinhood mainnet uses chain ID `4663` and the existing `WEB3_RPC_4663` environment variable pattern. Keep private RPC URLs in local environment configuration or the deployment's RPC secret. V2, V3, and V4 use the existing static-provider fallback when no indexed source is configured. The FewV2 indexer is not deployed yet, so its cache source uses the existing empty provider until the indexer is available; FewV2 indexed routing still needs validation after deployment.
@@ -98,6 +97,16 @@ Unit tests are invoked by running `npm run test:unit` in the root directory. A '
 #### Integration Tests
 
 Integration tests run against a local DynamoDB node deployed using [dynamodb-local](https://github.com/rynop/dynamodb-local). Note that JDK 8 is a dependency of this package. Invoke the integration tests by running `npm run test:integ` in the root directory.
+
+#### Token fee detection
+
+Classic requests opt in with `enableFeeOnTransferFeeFetching: true`. Both V2 pool caches separate enabled and disabled lookups. The shared SDK maps Ethereum, BNB Chain, Base, Arbitrum, Unichain, X Layer, HyperEVM, MegaETH and Ink to deployed detectors. Arc, Robinhood and Ethereum Sepolia use the same detector in a read-only `eth_call` state override. The RPC must accept a third parameter. No contract is deployed. Pool subgraph settings are independent.
+
+Missing pools, unsupported providers and failed probes are unknown, not evidence of zero tax. The SOR keeps token-level observations including failed transfers, even at zero tax. These probes use Uniswap V2 pairs and cannot guarantee execution of a specific FewToken path. Opted-in quotes expose these endpoint observations under `tokenFeeDiagnostics`, keyed by lowercase token address. A failed detector sell is separate from the quote simulation status. Quotes do not require a successful probe. Test RPC support and quote latency before enabling new callers.
+
+Both quote Lambdas default to on-chain detection. For installations using the optional legacy GraphQL adapter, set both `GQL_URL` and `GQL_H_ORGN` at runtime or use `-c legacyTokenFeeGraphql=true` for the CDK pipeline to retain its existing secret references. Verify chain coverage before switching a configured deployment.
+
+The integration suite replays public Ethereum calls from block 26634790 and runs legacy GraphQL tests against a local HTTP fixture. For an independent check, load an archive-capable Ethereum endpoint into `ETH_RPC_URL` outside the repository and run `TOKEN_FEE_LIVE=1 npm run test:integ`. This verifies the block hash and compares the returned call data, including pair lookup reverts. To test a configured legacy service instead of the local GraphQL fixture, set `TOKEN_FEE_GQL_LIVE=1` with both GraphQL settings. No transaction is broadcast.
 
 #### End-to-end Tests
 

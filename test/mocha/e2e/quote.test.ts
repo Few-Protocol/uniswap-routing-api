@@ -52,7 +52,7 @@ import { getBalance, getBalanceAndApprove } from '../../utils/getBalanceAndAppro
 import { DAI_ON, getAmount, getAmountFromToken, UNI_MAINNET, USDC_ON, USDT_ON, WNATIVE_ON } from '../../utils/tokens'
 import { FLAT_PORTION, GREENLIST_TOKEN_PAIRS, Portion } from '../../test-utils/mocked-data'
 import { WRAPPED_NATIVE_CURRENCY } from '@ring-protocol/smart-order-router/build/main/index'
-import { getFirstNonDelegatedSigner } from '../../utils/getFirstNonDelegatedSigner'
+import { getNewlyGeneratedFundedWalletSigner } from '../../utils/getNewlyGeneratedFundedWalletSigner'
 
 const { ethers } = hre
 
@@ -312,8 +312,8 @@ describe('quote', function () {
   }
 
   before(async function () {
-    this.timeout(40000)
-    alice = await getFirstNonDelegatedSigner(await ethers.getSigners())
+    this.timeout(80000)
+    alice = await getNewlyGeneratedFundedWalletSigner()
 
     // Make a dummy call to the API to get a block number to fork from.
     const quoteReq: QuoteQueryParams = {

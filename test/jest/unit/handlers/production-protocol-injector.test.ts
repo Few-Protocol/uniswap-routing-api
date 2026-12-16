@@ -16,7 +16,7 @@ describe('production container and request protocol configuration', () => {
   const metrics: any = { setNamespace: noop, setDimensions: noop, putMetric: noop }
   const tokenList: any = { getTokenByAddress: async () => undefined, getTokenBySymbol: async () => undefined }
 
-  test.each([ChainId.BNB, ChainId.HYPER_MAINNET, ChainId.ROBINHOOD])('chain %s reaches the real AlphaRouter with its production capability lists', async chainId => {
+  test.each([ChainId.BNB, ChainId.HYPER_MAINNET, ChainId.MEGAETH_MAINNET, ChainId.ROBINHOOD])('chain %s reaches the real AlphaRouter with its production capability lists', async chainId => {
     const logFactory = jest.spyOn(bunyan, 'createLogger').mockReturnValue(logger)
     const provider = new StaticJsonRpcProvider('http://127.0.0.1:1', chainId)
     const noRpc = jest.spyOn(provider, 'send').mockRejectedValue(new Error('OFFLINE_TEST_RPC_FORBIDDEN'))
@@ -29,16 +29,16 @@ describe('production container and request protocol configuration', () => {
       const injector = new QuoteHandlerInjector('production-protocol-test')
       const container = await injector.buildContainerInjected()
       const dependencies = container.dependencies[chainId]!
-      for (const list of [dependencies.v2Supported, dependencies.v4Supported, dependencies.mixedSupported]) {
-        expect(list).toContain(chainId)
-      }
+      const supported = (property: string) =>
+        chainId !== ChainId.HYPER_MAINNET && !(property === 'v4Supported' && chainId === ChainId.MEGAETH_MAINNET)
       const request = await injector.getRequestInjected(container, undefined as any, {
         tokenInAddress: '0x0000000000000000000000000000000000000010', tokenOutAddress: '0x0000000000000000000000000000000000000011',
         tokenInChainId: chainId, tokenOutChainId: chainId, amount: '1000000', type: 'exactIn', algorithm: 'alpha',
       } as any, {} as any, { awsRequestId: 'production-protocol-test' } as any, logger, metrics)
       expect(request.router).toBeInstanceOf(AlphaRouter)
       for (const property of ['v2Supported', 'v4Supported', 'mixedSupported']) {
-        expect((request.router as any)[property]).toContain(chainId)
+        expect((dependencies as any)[property].includes(chainId)).toBe(supported(property))
+        expect((request.router as any)[property].includes(chainId)).toBe(supported(property))
       }
       if (chainId === ChainId.ROBINHOOD) {
         const current = (dependencies.onChainQuoteProvider as any).currentQuoteProvider

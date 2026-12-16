@@ -57,6 +57,11 @@ export const RETRY_OPTIONS: { [chainId: number]: AsyncRetry.Options | undefined 
     minTimeout: 100,
     maxTimeout: 1000,
   },
+  [ChainId.MONAD]: {
+    retries: 2,
+    minTimeout: 100,
+    maxTimeout: 1000,
+  },
   [ChainId.BASE_SEPOLIA]: {
     retries: 2,
     minTimeout: 100,
@@ -68,6 +73,16 @@ export const RETRY_OPTIONS: { [chainId: number]: AsyncRetry.Options | undefined 
     maxTimeout: 1000,
   },
   [ChainId.SONEIUM]: {
+    retries: 2,
+    minTimeout: 100,
+    maxTimeout: 1000,
+  },
+  [ChainId.XLAYER]: {
+    retries: 2,
+    minTimeout: 100,
+    maxTimeout: 1000,
+  },
+  [ChainId.LINEA]: {
     retries: 2,
     minTimeout: 100,
     maxTimeout: 1000,
@@ -147,6 +162,11 @@ export const OPTIMISTIC_CACHED_ROUTES_BATCH_PARAMS: { [protocol in Protocol]: { 
       gasLimitPerCall: 1_200_000,
       quoteMinSuccessRate: 0.1,
     },
+    [ChainId.MONAD]: {
+      multicallChunk: 80,
+      gasLimitPerCall: 1_200_000,
+      quoteMinSuccessRate: 0.1,
+    },
     [ChainId.BASE_SEPOLIA]: {
       multicallChunk: 80,
       gasLimitPerCall: 1_200_000,
@@ -160,6 +180,16 @@ export const OPTIMISTIC_CACHED_ROUTES_BATCH_PARAMS: { [protocol in Protocol]: { 
     },
     // TODO: once soneium has view-quoter, optimize muilcallChunk and gasLimitPerCall
     [ChainId.SONEIUM]: {
+      multicallChunk: 80,
+      gasLimitPerCall: 1_200_000,
+      quoteMinSuccessRate: 0.1,
+    },
+    [ChainId.XLAYER]: {
+      multicallChunk: 80,
+      gasLimitPerCall: 1_200_000,
+      quoteMinSuccessRate: 0.1,
+    },
+    [ChainId.LINEA]: {
       multicallChunk: 80,
       gasLimitPerCall: 1_200_000,
       quoteMinSuccessRate: 0.1,
@@ -235,6 +265,11 @@ export const OPTIMISTIC_CACHED_ROUTES_BATCH_PARAMS: { [protocol in Protocol]: { 
       gasLimitPerCall: 1_200_000,
       quoteMinSuccessRate: 0.1,
     },
+    [ChainId.MONAD]: {
+      multicallChunk: 80,
+      gasLimitPerCall: 1_200_000,
+      quoteMinSuccessRate: 0.1,
+    },
     [ChainId.BASE_SEPOLIA]: {
       multicallChunk: 80,
       gasLimitPerCall: 1_200_000,
@@ -252,18 +287,28 @@ export const OPTIMISTIC_CACHED_ROUTES_BATCH_PARAMS: { [protocol in Protocol]: { 
       gasLimitPerCall: 1_200_000,
       quoteMinSuccessRate: 0.1,
     },
+    [ChainId.XLAYER]: {
+      multicallChunk: 80,
+      gasLimitPerCall: 1_200_000,
+      quoteMinSuccessRate: 0.1,
+    },
+    [ChainId.LINEA]: {
+      multicallChunk: 80,
+      gasLimitPerCall: 1_200_000,
+      quoteMinSuccessRate: 0.1,
+    },
   },
   // V4 can be the same as V4 to begin. likely v4 is more gas efficient because of pool singleton for swaps by accounting mechanism
   [Protocol.V4]: {
     ...constructSameBatchParamsMap(DEFAULT_BATCH_PARAMS),
     [ChainId.BASE]: {
-      multicallChunk: 1320,
-      gasLimitPerCall: 100_000,
+      multicallChunk: 100,
+      gasLimitPerCall: 1_500_000,
       quoteMinSuccessRate: 0.1,
     },
     [ChainId.ARBITRUM_ONE]: {
-      multicallChunk: 3000,
-      gasLimitPerCall: 75_000,
+      multicallChunk: 100,
+      gasLimitPerCall: 1_500_000,
       quoteMinSuccessRate: 0.15,
     },
     [ChainId.OPTIMISM]: {
@@ -297,8 +342,8 @@ export const OPTIMISTIC_CACHED_ROUTES_BATCH_PARAMS: { [protocol in Protocol]: { 
       quoteMinSuccessRate: 0.15,
     },
     [ChainId.MAINNET]: {
-      multicallChunk: 1974,
-      gasLimitPerCall: 75_000,
+      multicallChunk: 100,
+      gasLimitPerCall: 1_500_000,
       quoteMinSuccessRate: 0.15,
     },
     [ChainId.ZKSYNC]: {
@@ -324,6 +369,11 @@ export const OPTIMISTIC_CACHED_ROUTES_BATCH_PARAMS: { [protocol in Protocol]: { 
       gasLimitPerCall: 1_200_000,
       quoteMinSuccessRate: 0.1,
     },
+    [ChainId.MONAD]: {
+      multicallChunk: 80,
+      gasLimitPerCall: 1_200_000,
+      quoteMinSuccessRate: 0.1,
+    },
     [ChainId.BASE_SEPOLIA]: {
       multicallChunk: 80,
       gasLimitPerCall: 1_200_000,
@@ -337,6 +387,16 @@ export const OPTIMISTIC_CACHED_ROUTES_BATCH_PARAMS: { [protocol in Protocol]: { 
     },
     // TODO: once soneium has view-quoter, optimize muilcallChunk and gasLimitPerCall
     [ChainId.SONEIUM]: {
+      multicallChunk: 80,
+      gasLimitPerCall: 1_200_000,
+      quoteMinSuccessRate: 0.1,
+    },
+    [ChainId.XLAYER]: {
+      multicallChunk: 80,
+      gasLimitPerCall: 1_200_000,
+      quoteMinSuccessRate: 0.1,
+    },
+    [ChainId.LINEA]: {
       multicallChunk: 80,
       gasLimitPerCall: 1_200_000,
       quoteMinSuccessRate: 0.1,
@@ -434,14 +494,19 @@ export const OPTIMISTIC_CACHED_ROUTES_BATCH_PARAMS: { [protocol in Protocol]: { 
   },
   [Protocol.MIXED]: {
     ...constructSameBatchParamsMap(DEFAULT_BATCH_PARAMS),
+    [ChainId.MAINNET]: {
+      multicallChunk: 100,
+      gasLimitPerCall: 1_500_000,
+      quoteMinSuccessRate: 0.15,
+    },
     [ChainId.BASE]: {
-      multicallChunk: 1320,
-      gasLimitPerCall: 100_000,
+      multicallChunk: 100,
+      gasLimitPerCall: 1_500_000,
       quoteMinSuccessRate: 0.1,
     },
     [ChainId.ARBITRUM_ONE]: {
-      multicallChunk: 3000,
-      gasLimitPerCall: 75_000,
+      multicallChunk: 100,
+      gasLimitPerCall: 1_500_000,
       quoteMinSuccessRate: 0.15,
     },
     [ChainId.OPTIMISM]: {
@@ -497,6 +562,11 @@ export const OPTIMISTIC_CACHED_ROUTES_BATCH_PARAMS: { [protocol in Protocol]: { 
       gasLimitPerCall: 1_200_000,
       quoteMinSuccessRate: 0.1,
     },
+    [ChainId.MONAD]: {
+      multicallChunk: 80,
+      gasLimitPerCall: 1_200_000,
+      quoteMinSuccessRate: 0.1,
+    },
     [ChainId.BASE_SEPOLIA]: {
       multicallChunk: 80,
       gasLimitPerCall: 1_200_000,
@@ -510,6 +580,16 @@ export const OPTIMISTIC_CACHED_ROUTES_BATCH_PARAMS: { [protocol in Protocol]: { 
     },
     // TODO: once soneium has view-quoter, optimize muilcallChunk and gasLimitPerCall
     [ChainId.SONEIUM]: {
+      multicallChunk: 80,
+      gasLimitPerCall: 1_200_000,
+      quoteMinSuccessRate: 0.1,
+    },
+    [ChainId.XLAYER]: {
+      multicallChunk: 80,
+      gasLimitPerCall: 1_200_000,
+      quoteMinSuccessRate: 0.1,
+    },
+    [ChainId.LINEA]: {
       multicallChunk: 80,
       gasLimitPerCall: 1_200_000,
       quoteMinSuccessRate: 0.1,
@@ -591,6 +671,11 @@ export const NON_OPTIMISTIC_CACHED_ROUTES_BATCH_PARAMS: { [protocol in Protocol]
         gasLimitPerCall: 1_200_000,
         quoteMinSuccessRate: 0.1,
       },
+      [ChainId.MONAD]: {
+        multicallChunk: 80,
+        gasLimitPerCall: 1_200_000,
+        quoteMinSuccessRate: 0.1,
+      },
       [ChainId.BASE_SEPOLIA]: {
         multicallChunk: 80,
         gasLimitPerCall: 1_200_000,
@@ -604,6 +689,16 @@ export const NON_OPTIMISTIC_CACHED_ROUTES_BATCH_PARAMS: { [protocol in Protocol]
       },
       // TODO: once soneium has view-quoter, optimize muilcallChunk and gasLimitPerCall
       [ChainId.SONEIUM]: {
+        multicallChunk: 80,
+        gasLimitPerCall: 1_200_000,
+        quoteMinSuccessRate: 0.1,
+      },
+      [ChainId.XLAYER]: {
+        multicallChunk: 80,
+        gasLimitPerCall: 1_200_000,
+        quoteMinSuccessRate: 0.1,
+      },
+      [ChainId.LINEA]: {
         multicallChunk: 80,
         gasLimitPerCall: 1_200_000,
         quoteMinSuccessRate: 0.1,
@@ -679,6 +774,11 @@ export const NON_OPTIMISTIC_CACHED_ROUTES_BATCH_PARAMS: { [protocol in Protocol]
         gasLimitPerCall: 1_200_000,
         quoteMinSuccessRate: 0.1,
       },
+      [ChainId.MONAD]: {
+        multicallChunk: 80,
+        gasLimitPerCall: 1_200_000,
+        quoteMinSuccessRate: 0.1,
+      },
       [ChainId.BASE_SEPOLIA]: {
         multicallChunk: 80,
         gasLimitPerCall: 1_200_000,
@@ -696,9 +796,124 @@ export const NON_OPTIMISTIC_CACHED_ROUTES_BATCH_PARAMS: { [protocol in Protocol]
         gasLimitPerCall: 1_200_000,
         quoteMinSuccessRate: 0.1,
       },
+      [ChainId.XLAYER]: {
+        multicallChunk: 80,
+        gasLimitPerCall: 1_200_000,
+        quoteMinSuccessRate: 0.1,
+      },
+      [ChainId.LINEA]: {
+        multicallChunk: 80,
+        gasLimitPerCall: 1_200_000,
+        quoteMinSuccessRate: 0.1,
+      },
     },
     // V4 can be the same as V4 to begin. likely v4 is more gas efficient because of pool singleton for swaps by accounting mechanism
     [Protocol.V4]: {
+      ...constructSameBatchParamsMap(DEFAULT_BATCH_PARAMS),
+      [ChainId.BASE]: {
+        multicallChunk: 100,
+        gasLimitPerCall: 1_500_000,
+        quoteMinSuccessRate: 0.1,
+      },
+      [ChainId.ARBITRUM_ONE]: {
+        multicallChunk: 100,
+        gasLimitPerCall: 1_500_000,
+        quoteMinSuccessRate: 0.15,
+      },
+      [ChainId.OPTIMISM]: {
+        multicallChunk: 880,
+        gasLimitPerCall: 150_000,
+        quoteMinSuccessRate: 0.1,
+      },
+      [ChainId.CELO]: {
+        multicallChunk: 3120,
+        gasLimitPerCall: 160_000,
+        quoteMinSuccessRate: 0,
+      },
+      [ChainId.BLAST]: {
+        multicallChunk: 1200,
+        gasLimitPerCall: 80_000,
+        quoteMinSuccessRate: 0.1,
+      },
+      [ChainId.AVALANCHE]: {
+        multicallChunk: 420,
+        gasLimitPerCall: 375_000,
+        quoteMinSuccessRate: 0.15,
+      },
+      [ChainId.BNB]: {
+        multicallChunk: 2961,
+        gasLimitPerCall: 50_000,
+        quoteMinSuccessRate: 0.15,
+      },
+      [ChainId.POLYGON]: {
+        multicallChunk: 987,
+        gasLimitPerCall: 150_000,
+        quoteMinSuccessRate: 0.15,
+      },
+      [ChainId.MAINNET]: {
+        multicallChunk: 100,
+        gasLimitPerCall: 1_500_000,
+        quoteMinSuccessRate: 0.15,
+      },
+      [ChainId.ZKSYNC]: {
+        multicallChunk: 20,
+        gasLimitPerCall: 4_000_000,
+        quoteMinSuccessRate: 0.1,
+      },
+      // TODO: once worldchain has view-quoter, optimize muilcallChunk and gasLimitPerCall
+      [ChainId.WORLDCHAIN]: {
+        multicallChunk: 80,
+        gasLimitPerCall: 1_200_000,
+        quoteMinSuccessRate: 0.1,
+      },
+      // TODO: once unichain-sepolia has view-quoter, optimize muilcallChunk and gasLimitPerCall
+      [ChainId.UNICHAIN_SEPOLIA]: {
+        multicallChunk: 80,
+        gasLimitPerCall: 1_200_000,
+        quoteMinSuccessRate: 0.1,
+      },
+      // TODO: once monad-testnet has view-quoter, optimize muilcallChunk and gasLimitPerCall
+      [ChainId.MONAD_TESTNET]: {
+        multicallChunk: 80,
+        gasLimitPerCall: 1_200_000,
+        quoteMinSuccessRate: 0.1,
+      },
+      [ChainId.MONAD]: {
+        multicallChunk: 80,
+        gasLimitPerCall: 1_200_000,
+        quoteMinSuccessRate: 0.1,
+      },
+      [ChainId.BASE_SEPOLIA]: {
+        multicallChunk: 80,
+        gasLimitPerCall: 1_200_000,
+        quoteMinSuccessRate: 0.1,
+      },
+      // TODO: once unichain has view-quoter, optimize muilcallChunk and gasLimitPerCall
+      [ChainId.UNICHAIN]: {
+        multicallChunk: 80,
+        gasLimitPerCall: 1_200_000,
+        quoteMinSuccessRate: 0.1,
+      },
+      // TODO: once soneium has view-quoter, optimize muilcallChunk and gasLimitPerCall
+      [ChainId.SONEIUM]: {
+        multicallChunk: 80,
+        gasLimitPerCall: 1_200_000,
+        quoteMinSuccessRate: 0.1,
+      },
+      [ChainId.XLAYER]: {
+        multicallChunk: 80,
+        gasLimitPerCall: 1_200_000,
+        quoteMinSuccessRate: 0.1,
+      },
+      [ChainId.LINEA]: {
+        multicallChunk: 80,
+        gasLimitPerCall: 1_200_000,
+        quoteMinSuccessRate: 0.1,
+      },
+    },
+    // FEWV2 doesn't apply because fewv2 doesnt call onchain-quote provider at all (same as V2)
+    // we use Protocol enum type to remember for each new protocol version, we will add the protocol specific tuning
+    [Protocol.FEWV2]: {
       ...constructSameBatchParamsMap(DEFAULT_BATCH_PARAMS),
       [ChainId.BASE]: {
         multicallChunk: 660,
@@ -786,106 +1001,21 @@ export const NON_OPTIMISTIC_CACHED_ROUTES_BATCH_PARAMS: { [protocol in Protocol]
         quoteMinSuccessRate: 0.1,
       },
     },
-  // FEWV2 doesn't apply because fewv2 doesnt call onchain-quote provider at all (same as V2)
-  // we use Protocol enum type to remember for each new protocol version, we will add the protocol specific tuning
-  [Protocol.FEWV2]: {
-    ...constructSameBatchParamsMap(DEFAULT_BATCH_PARAMS),
-    [ChainId.BASE]: {
-      multicallChunk: 660,
-      gasLimitPerCall: 200_000,
-      quoteMinSuccessRate: 0.1,
-    },
-    [ChainId.ARBITRUM_ONE]: {
-      multicallChunk: 1125,
-      gasLimitPerCall: 200_000,
-      quoteMinSuccessRate: 0.15,
-    },
-    [ChainId.OPTIMISM]: {
-      multicallChunk: 880,
-      gasLimitPerCall: 150_000,
-      quoteMinSuccessRate: 0.1,
-    },
-    [ChainId.CELO]: {
-      multicallChunk: 3120,
-      gasLimitPerCall: 160_000,
-      quoteMinSuccessRate: 0,
-    },
-    [ChainId.BLAST]: {
-      multicallChunk: 1200,
-      gasLimitPerCall: 80_000,
-      quoteMinSuccessRate: 0.1,
-    },
-    [ChainId.AVALANCHE]: {
-      multicallChunk: 420,
-      gasLimitPerCall: 375_000,
-      quoteMinSuccessRate: 0.15,
-    },
-    [ChainId.BNB]: {
-      multicallChunk: 2961,
-      gasLimitPerCall: 50_000,
-      quoteMinSuccessRate: 0.15,
-    },
-    [ChainId.POLYGON]: {
-      multicallChunk: 987,
-      gasLimitPerCall: 150_000,
-      quoteMinSuccessRate: 0.15,
-    },
-    [ChainId.MAINNET]: {
-      multicallChunk: 987,
-      gasLimitPerCall: 150_000,
-      quoteMinSuccessRate: 0.15,
-    },
-    [ChainId.ZKSYNC]: {
-      multicallChunk: 20,
-      gasLimitPerCall: 4_000_000,
-      quoteMinSuccessRate: 0.1,
-    },
-    // TODO: once worldchain has view-quoter, optimize muilcallChunk and gasLimitPerCall
-    [ChainId.WORLDCHAIN]: {
-      multicallChunk: 80,
-      gasLimitPerCall: 1_200_000,
-      quoteMinSuccessRate: 0.1,
-    },
-    // TODO: once unichain-sepolia has view-quoter, optimize muilcallChunk and gasLimitPerCall
-    [ChainId.UNICHAIN_SEPOLIA]: {
-      multicallChunk: 80,
-      gasLimitPerCall: 1_200_000,
-      quoteMinSuccessRate: 0.1,
-    },
-    // TODO: once monad-testnet has view-quoter, optimize muilcallChunk and gasLimitPerCall
-    [ChainId.MONAD_TESTNET]: {
-      multicallChunk: 80,
-      gasLimitPerCall: 1_200_000,
-      quoteMinSuccessRate: 0.1,
-    },
-    [ChainId.BASE_SEPOLIA]: {
-      multicallChunk: 80,
-      gasLimitPerCall: 1_200_000,
-      quoteMinSuccessRate: 0.1,
-    },
-    // TODO: once unichain has view-quoter, optimize muilcallChunk and gasLimitPerCall
-    [ChainId.UNICHAIN]: {
-      multicallChunk: 80,
-      gasLimitPerCall: 1_200_000,
-      quoteMinSuccessRate: 0.1,
-    },
-    // TODO: once soneium has view-quoter, optimize muilcallChunk and gasLimitPerCall
-    [ChainId.SONEIUM]: {
-      multicallChunk: 80,
-      gasLimitPerCall: 1_200_000,
-      quoteMinSuccessRate: 0.1,
-    },
-  },
     [Protocol.MIXED]: {
       ...constructSameBatchParamsMap(DEFAULT_BATCH_PARAMS),
+      [ChainId.MAINNET]: {
+        multicallChunk: 100,
+        gasLimitPerCall: 1_500_000,
+        quoteMinSuccessRate: 0.15,
+      },
       [ChainId.BASE]: {
-        multicallChunk: 660,
-        gasLimitPerCall: 200_000,
+        multicallChunk: 100,
+        gasLimitPerCall: 1_500_000,
         quoteMinSuccessRate: 0.1,
       },
       [ChainId.ARBITRUM_ONE]: {
-        multicallChunk: 1125,
-        gasLimitPerCall: 200_000,
+        multicallChunk: 100,
+        gasLimitPerCall: 1_500_000,
         quoteMinSuccessRate: 0.15,
       },
       [ChainId.OPTIMISM]: {
@@ -947,6 +1077,11 @@ export const NON_OPTIMISTIC_CACHED_ROUTES_BATCH_PARAMS: { [protocol in Protocol]
         gasLimitPerCall: 1_200_000,
         quoteMinSuccessRate: 0.1,
       },
+      [ChainId.MONAD]: {
+        multicallChunk: 80,
+        gasLimitPerCall: 1_200_000,
+        quoteMinSuccessRate: 0.1,
+      },
       [ChainId.BASE_SEPOLIA]: {
         multicallChunk: 80,
         gasLimitPerCall: 1_200_000,
@@ -954,6 +1089,16 @@ export const NON_OPTIMISTIC_CACHED_ROUTES_BATCH_PARAMS: { [protocol in Protocol]
       },
       // TODO: once soneium has view-quoter, optimize muilcallChunk and gasLimitPerCall
       [ChainId.SONEIUM]: {
+        multicallChunk: 80,
+        gasLimitPerCall: 1_200_000,
+        quoteMinSuccessRate: 0.1,
+      },
+      [ChainId.XLAYER]: {
+        multicallChunk: 80,
+        gasLimitPerCall: 1_200_000,
+        quoteMinSuccessRate: 0.1,
+      },
+      [ChainId.LINEA]: {
         multicallChunk: 80,
         gasLimitPerCall: 1_200_000,
         quoteMinSuccessRate: 0.1,
@@ -1003,11 +1148,23 @@ export const GAS_ERROR_FAILURE_OVERRIDES: { [chainId: number]: FailureOverrides 
     gasLimitOverride: 3_000_000,
     multicallChunk: 45,
   },
+  [ChainId.MONAD]: {
+    gasLimitOverride: 3_000_000,
+    multicallChunk: 45,
+  },
   [ChainId.BASE_SEPOLIA]: {
     gasLimitOverride: 3_000_000,
     multicallChunk: 45,
   },
   [ChainId.SONEIUM]: {
+    gasLimitOverride: 3_000_000,
+    multicallChunk: 45,
+  },
+  [ChainId.XLAYER]: {
+    gasLimitOverride: 3_000_000,
+    multicallChunk: 45,
+  },
+  [ChainId.LINEA]: {
     gasLimitOverride: 3_000_000,
     multicallChunk: 45,
   },
@@ -1060,6 +1217,14 @@ export const SUCCESS_RATE_FAILURE_OVERRIDES: { [chainId: number]: FailureOverrid
     multicallChunk: 45,
   },
   [ChainId.SONEIUM]: {
+    gasLimitOverride: 3_000_000,
+    multicallChunk: 45,
+  },
+  [ChainId.XLAYER]: {
+    gasLimitOverride: 3_000_000,
+    multicallChunk: 45,
+  },
+  [ChainId.LINEA]: {
     gasLimitOverride: 3_000_000,
     multicallChunk: 45,
   },
@@ -1123,6 +1288,14 @@ export const BLOCK_NUMBER_CONFIGS: { [chainId: number]: BlockNumberConfig } = {
       rollbackBlockOffset: -20,
     },
   },
+  [ChainId.MONAD]: {
+    baseBlockOffset: -25,
+    rollback: {
+      enabled: true,
+      attemptsBeforeRollback: 1,
+      rollbackBlockOffset: -20,
+    },
+  },
   [ChainId.BASE_SEPOLIA]: {
     baseBlockOffset: -25,
     rollback: {
@@ -1147,10 +1320,29 @@ export const BLOCK_NUMBER_CONFIGS: { [chainId: number]: BlockNumberConfig } = {
       rollbackBlockOffset: -20,
     },
   },
+  [ChainId.XLAYER]: {
+    baseBlockOffset: -25,
+    rollback: {
+      enabled: true,
+      attemptsBeforeRollback: 1,
+      rollbackBlockOffset: -20,
+    },
+  },
+  [ChainId.LINEA]: {
+    baseBlockOffset: -25,
+    rollback: {
+      enabled: true,
+      attemptsBeforeRollback: 1,
+      rollbackBlockOffset: -20,
+    },
+  },
 }
 
 // block -1 means it's never deployed
 export const NEW_QUOTER_DEPLOY_BLOCK: { [chainId in ChainId]: number } = {
+  [ChainId.LINEA]: -1,
+  [ChainId.TEMPO]: -1,
+  [ChainId.ELYSIUM]: -1,
   [ChainId.ARC]: -1,
   [ChainId.INK]: -1,
   [ChainId.ROBINHOOD]: -1, // The optional view-only quoter deployment has not been verified on this chain.
@@ -1184,8 +1376,8 @@ export const NEW_QUOTER_DEPLOY_BLOCK: { [chainId in ChainId]: number } = {
   [ChainId.UNICHAIN_SEPOLIA]: -1,
   [ChainId.UNICHAIN]: -1,
   [ChainId.MONAD_TESTNET]: -1,
-  [ChainId.SONEIUM]: -1,
   [ChainId.MONAD]: -1,
+  [ChainId.SONEIUM]: -1,
   [ChainId.BLAST_SEPOLIA]: -1,
   [ChainId.STORY_ODYSSEY]: -1,
   [ChainId.STORY_MAINNET]: -1,
@@ -1198,6 +1390,9 @@ export const NEW_QUOTER_DEPLOY_BLOCK: { [chainId in ChainId]: number } = {
 
 // 0 threshold means it's not deployed yet
 export const LIKELY_OUT_OF_GAS_THRESHOLD: { [chainId in ChainId]: number } = {
+  [ChainId.LINEA]: 0,
+  [ChainId.TEMPO]: 0,
+  [ChainId.ELYSIUM]: 0,
   [ChainId.ARC]: 0,
   [ChainId.INK]: 0,
   [ChainId.ROBINHOOD]: 0, // The optional view-only quoter deployment has not been verified on this chain.
@@ -1230,8 +1425,8 @@ export const LIKELY_OUT_OF_GAS_THRESHOLD: { [chainId in ChainId]: number } = {
   [ChainId.UNICHAIN_SEPOLIA]: 0,
   [ChainId.UNICHAIN]: 0,
   [ChainId.MONAD_TESTNET]: 0,
-  [ChainId.SONEIUM]: 0,
   [ChainId.MONAD]: 0,
+  [ChainId.SONEIUM]: 0,
   [ChainId.BLAST_SEPOLIA]: 0,
   [ChainId.STORY_ODYSSEY]: 0,
   [ChainId.STORY_MAINNET]: 0,

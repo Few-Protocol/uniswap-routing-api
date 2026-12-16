@@ -1,3 +1,4 @@
+import { canQuote } from '../util/quote-capabilities'
 import { ChainId, Token } from '@ring-protocol/sdk-core'
 import {
   CachingGasStationProvider,
@@ -51,7 +52,7 @@ import {
   RingFewCachingV2PoolProvider,
   IRingV2PoolProvider,
   IRingV2SubgraphProvider,
-  RingV2QuoteProvider
+  RingV2QuoteProvider,
 } from '@ring-protocol/smart-order-router'
 import { TokenList } from '@uniswap/token-lists'
 import { default as bunyan, default as Logger } from 'bunyan'
@@ -63,7 +64,7 @@ import {
   V2AWSSubgraphProvider,
   V3AWSSubgraphProvider,
   V4AWSSubgraphProvider,
-  RingV2AWSSubgraphProvider
+  RingV2AWSSubgraphProvider,
 } from './router-entities/aws-subgraph-provider'
 import { AWSTokenListProvider } from './router-entities/aws-token-list-provider'
 import { DynamoRouteCachingProvider } from './router-entities/route-caching/dynamo-route-caching-provider'
@@ -74,7 +75,6 @@ import { InstrumentedEVMProvider } from './evm/provider/InstrumentedEVMProvider'
 import { deriveProviderName } from './evm/provider/ProviderName'
 import { V2DynamoCache } from './pools/pool-caching/v2/v2-dynamo-cache'
 import { FewV2DynamoCache } from './pools/pool-caching/v2/few-v2-dynamo-cache'
-import { OnChainTokenFeeFetcher, ITokenFeeFetcher } from '@ring-protocol/smart-order-router/build/main/providers/token-fee-fetcher'
 import { PortionProvider } from '@ring-protocol/smart-order-router/build/main/providers/portion-provider'
 import { GlobalRpcProviders } from '../rpc/GlobalRpcProviders'
 import { StaticJsonRpcProvider } from '@ethersproject/providers'
@@ -91,9 +91,7 @@ import { v4 } from 'uuid/index'
 import { chainProtocols } from '../cron/cache-config'
 import { Protocol } from '@ring-protocol/router-sdk'
 import { UniJsonRpcProvider } from '../rpc/UniJsonRpcProvider'
-import { GraphQLTokenFeeFetcher } from '../graphql/graphql-token-fee-fetcher'
-import { UniGraphQLProvider } from '../graphql/graphql-provider'
-import { TrafficSwitcherITokenFeeFetcher } from '../util/traffic-switch/traffic-switcher-i-token-fee-fetcher'
+import { createTokenFeeFetcher } from '../util/create-token-fee-fetcher'
 import {
   emptyV4FeeTickSpacingsHookAddresses,
   EXTRA_V4_FEE_TICK_SPACINGS_HOOK_ADDRESSES,
@@ -128,7 +126,7 @@ export const SUPPORTED_CHAINS: ChainId[] = [
   // ChainId.SONEIUM,
   ChainId.XLAYER_MAINNET,
 ]
-const DEFAULT_TOKEN_LIST = 'https://raw.githubusercontent.com/RingProtocol/token-list/master/uniswap.tokenlist.json';//https://gateway.ipfs.io/ipns/tokens.uniswap.org'
+const DEFAULT_TOKEN_LIST = 'https://raw.githubusercontent.com/RingProtocol/token-list/master/uniswap.tokenlist.json' //https://gateway.ipfs.io/ipns/tokens.uniswap.org'
 
 export interface RequestInjected<Router> extends BaseRInj {
   chainId: ChainId
@@ -212,7 +210,7 @@ export abstract class InjectorSOR<Router, QueryParams> extends Injector<
         AWS_LAMBDA_FUNCTION_NAME,
         V2_PAIRS_CACHE_TABLE_NAME,
         CACHING_ROUTING_LAMBDA_FUNCTION_NAME,
-        FEW_V2_PAIRS_CACHE_TABLE_NAME
+        FEW_V2_PAIRS_CACHE_TABLE_NAME,
       } = process.env
 
       const dependenciesByChain: {
@@ -251,7 +249,7 @@ export abstract class InjectorSOR<Router, QueryParams> extends Injector<
           if (GlobalRpcProviders.getGlobalUniRpcProviders(log).has(chainId)) {
             // Use RPC gateway.
             provider = GlobalRpcProviders.getGlobalUniRpcProviders(log).get(chainId)!
-              ; (provider as UniJsonRpcProvider).shouldEvaluate = false
+            ;(provider as UniJsonRpcProvider).shouldEvaluate = false
           } else {
             provider = new DefaultEVMClient({
               allProviders: [
@@ -298,37 +296,6 @@ export abstract class InjectorSOR<Router, QueryParams> extends Injector<
             sourceOfTruthPoolProvider: noCacheV3PoolProvider,
           })
 
-          const onChainTokenFeeFetcher = new OnChainTokenFeeFetcher(chainId, provider)
-          
-          // Try to initialize GraphQL provider, fallback to on-chain only if it fails
-          let tokenFeeFetcher: ITokenFeeFetcher = onChainTokenFeeFetcher
-          try {
-            const graphQLProvider = new UniGraphQLProvider()
-            const graphQLTokenFeeFetcher = new GraphQLTokenFeeFetcher(
-              graphQLProvider,
-              onChainTokenFeeFetcher,
-              chainId
-            )
-            tokenFeeFetcher = graphQLTokenFeeFetcher
-          } catch (err) {
-            log.warn(
-              { err, chainId },
-              'Failed to initialize UniGraphQLProvider. Falling back to OnChainTokenFeeFetcher only.'
-            )
-            // tokenFeeFetcher already set to onChainTokenFeeFetcher
-          }
-          
-          const trafficSwitcherTokenFetcher = new TrafficSwitcherITokenFeeFetcher('TokenFetcherExperimentV2', {
-            control: tokenFeeFetcher,
-            treatment: onChainTokenFeeFetcher,
-            aliasControl: 'graphQLTokenFeeFetcher',
-            aliasTreatment: 'onChainTokenFeeFetcher',
-            customization: {
-              pctEnabled: 0.0,
-              pctShadowSampling: 0.005,
-            },
-          })
-
           // 仅对已部署 TokenValidator 合约的链创建 TokenValidatorProvider；未部署的链（如 MEGAETH 4326）不创建，避免 validate() revert
           const CHAINS_WITH_TOKEN_VALIDATOR: ChainId[] = [ChainId.MAINNET]
           const tokenValidatorProvider = CHAINS_WITH_TOKEN_VALIDATOR.includes(chainId)
@@ -341,7 +308,7 @@ export abstract class InjectorSOR<Router, QueryParams> extends Injector<
           const tokenPropertiesProvider = new TokenPropertiesProvider(
             chainId,
             new NodeJSCache(new NodeCache({ stdTTL: 30000, useClones: false })),
-            trafficSwitcherTokenFetcher
+            createTokenFeeFetcher(chainId, provider)
           )
           const underlyingV2PoolProvider = new V2PoolProvider(chainId, multicall2Provider, tokenPropertiesProvider)
           const v2PoolProvider = new CachingV2PoolProvider(
@@ -349,7 +316,11 @@ export abstract class InjectorSOR<Router, QueryParams> extends Injector<
             underlyingV2PoolProvider,
             new V2DynamoCache(V2_PAIRS_CACHE_TABLE_NAME!)
           )
-          const underlyingFewV2PoolProvider = new RingV2PoolProvider(chainId, ringSwapV2Multicall2Provider, tokenPropertiesProvider)
+          const underlyingFewV2PoolProvider = new RingV2PoolProvider(
+            chainId,
+            ringSwapV2Multicall2Provider,
+            tokenPropertiesProvider
+          )
           const fewV2PoolProvider = new RingFewCachingV2PoolProvider(
             chainId,
             underlyingFewV2PoolProvider,
@@ -452,18 +423,19 @@ export abstract class InjectorSOR<Router, QueryParams> extends Injector<
                 // nice to have protocol level block number configs overrides, this is in prep for v4 and mixed w/ v4
                 (_protocol) => BLOCK_NUMBER_CONFIGS[chainId],
                 // We will only enable shadow sample mixed quoter on Base
-                useDefaultQuoterAddresses ? undefined :
-                (useMixedRouteQuoter: boolean, mixedRouteContainsV4Pool: boolean, protocol: Protocol) =>
-                  useMixedRouteQuoter
-                    ? mixedRouteContainsV4Pool
-                      ? MIXED_ROUTE_QUOTER_V2_ADDRESSES[chainId]
-                      : MIXED_ROUTE_QUOTER_V1_ADDRESSES[chainId]
-                    : protocol === Protocol.V3
-                      ? // XLayer 196: use RING quoter (0x9761...) so API matches CLI; QUOTER_V2 (0x5A6f...) can differ
-                        (chainId === ChainId.XLAYER_MAINNET
+                useDefaultQuoterAddresses
+                  ? undefined
+                  : (useMixedRouteQuoter: boolean, mixedRouteContainsV4Pool: boolean, protocol: Protocol) =>
+                      useMixedRouteQuoter
+                        ? mixedRouteContainsV4Pool
+                          ? MIXED_ROUTE_QUOTER_V2_ADDRESSES[chainId]
+                          : MIXED_ROUTE_QUOTER_V1_ADDRESSES[chainId]
+                        : protocol === Protocol.V3
+                        ? // XLayer 196: use RING quoter (0x9761...) so API matches CLI; QUOTER_V2 (0x5A6f...) can differ
+                          chainId === ChainId.XLAYER_MAINNET
                           ? NEW_QUOTER_V2_ADDRESSES[chainId]
-                          : QUOTER_V2_ADDRESSES[chainId])
-                      : PROTOCOL_V4_QUOTER_ADDRESSES[chainId]
+                          : QUOTER_V2_ADDRESSES[chainId]
+                        : PROTOCOL_V4_QUOTER_ADDRESSES[chainId]
               )
               const targetQuoteProvider = new OnChainQuoteProvider(
                 chainId,
@@ -483,17 +455,18 @@ export abstract class InjectorSOR<Router, QueryParams> extends Injector<
                 (_protocol) => SUCCESS_RATE_FAILURE_OVERRIDES[chainId],
                 // nice to have protocol level block number configs overrides, this is in prep for v4 and mixed w/ v4
                 (_protocol) => BLOCK_NUMBER_CONFIGS[chainId],
-                useDefaultQuoterAddresses ? undefined :
-                (useMixedRouteQuoter: boolean, mixedRouteContainsV4Pool: boolean, protocol: Protocol) =>
-                  useMixedRouteQuoter
-                    ? mixedRouteContainsV4Pool
-                      ? MIXED_ROUTE_QUOTER_V2_ADDRESSES[chainId]
-                      : MIXED_ROUTE_QUOTER_V1_ADDRESSES[chainId] ??
-                      // besides mainnet, only base has mixed quoter v1 deployed
-                      (chainId === ChainId.BASE ? '0xe544efae946f0008ae9a8d64493efa7886b73776' : undefined)
-                    : protocol === Protocol.V3
-                      ? NEW_QUOTER_V2_ADDRESSES[chainId]
-                      : PROTOCOL_V4_QUOTER_ADDRESSES[chainId],
+                useDefaultQuoterAddresses
+                  ? undefined
+                  : (useMixedRouteQuoter: boolean, mixedRouteContainsV4Pool: boolean, protocol: Protocol) =>
+                      useMixedRouteQuoter
+                        ? mixedRouteContainsV4Pool
+                          ? MIXED_ROUTE_QUOTER_V2_ADDRESSES[chainId]
+                          : MIXED_ROUTE_QUOTER_V1_ADDRESSES[chainId] ??
+                            // besides mainnet, only base has mixed quoter v1 deployed
+                            (chainId === ChainId.BASE ? '0xe544efae946f0008ae9a8d64493efa7886b73776' : undefined)
+                        : protocol === Protocol.V3
+                        ? NEW_QUOTER_V2_ADDRESSES[chainId]
+                        : PROTOCOL_V4_QUOTER_ADDRESSES[chainId],
                 (chainId: ChainId, useMixedRouteQuoter: boolean, optimisticCachedRoutes: boolean) =>
                   useMixedRouteQuoter
                     ? `ChainId_${chainId}_ShadowMixedQuoter_OptimisticCachedRoutes${optimisticCachedRoutes}_`
@@ -592,7 +565,7 @@ export abstract class InjectorSOR<Router, QueryParams> extends Injector<
             ChainId.HYPER_MAINNET,
             ChainId.ROBINHOOD,
             ChainId.MEGAETH_MAINNET,
-          ]
+          ].filter((id) => canQuote(id, Protocol.V2))
 
           const v4Supported = [
             ChainId.ARC,
@@ -613,7 +586,7 @@ export abstract class InjectorSOR<Router, QueryParams> extends Injector<
             ChainId.HYPER_MAINNET,
             ChainId.ROBINHOOD,
             ChainId.MEGAETH_MAINNET,
-          ]
+          ].filter((id) => canQuote(id, Protocol.V4))
 
           // https://linear.app/uniswap/issue/ROUTE-467/tenderly-simulation-during-caching-lambda
           const deleteCacheEnabledChains = [
@@ -667,7 +640,6 @@ export abstract class InjectorSOR<Router, QueryParams> extends Injector<
             ChainId.ZORA,
             ChainId.SONEIUM,
             ChainId.XLAYER_MAINNET,
-            ChainId.HYPER_MAINNET,
             ChainId.ROBINHOOD,
             ChainId.MEGAETH_MAINNET,
           ]

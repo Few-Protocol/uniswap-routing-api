@@ -1,6 +1,7 @@
+import { canQuote, needsExecutionProof } from '../../util/quote-capabilities'
 import Joi from '@hapi/joi'
-import { Protocol } from '@ring-protocol/router-sdk'
-import { ChainId, Currency, CurrencyAmount, Token, TradeType } from '@ring-protocol/sdk-core'
+import { ADDRESS_ZERO, Protocol } from '@ring-protocol/router-sdk'
+import { ChainId, Currency, CurrencyAmount, Percent, Token, TradeType } from '@ring-protocol/sdk-core'
 import {
   AlphaRouterConfig,
   getAddress,
@@ -48,6 +49,8 @@ import {
   URVersionsToProtocolVersions,
 } from '../../util/supportedProtocolVersions'
 import { enableMixedRouteEthWeth } from '../../util/enableMixedRouteEthWeth'
+import { refreshContext } from '../router-entities/route-caching/refresh-context'
+import { HOOKS_ADDRESSES_ALLOWLIST } from '../../util/hooksAddressesAllowlist'
 
 export class QuoteHandler extends APIGLambdaHandler<
   ContainerInjected,
@@ -230,6 +233,8 @@ export class QuoteHandler extends APIGLambdaHandler<
         cachedRoutesRouteIds,
         enableDebug,
         hooksOptions,
+        requestId,
+        asyncRequestId,
       },
       requestInjected: {
         router,
@@ -258,6 +263,13 @@ export class QuoteHandler extends APIGLambdaHandler<
     const universalRouterVersion = convertStringRouterVersionToEnum(
       params.event.headers?.['x-universal-router-version']
     )
+    if (URVersionsToProtocolVersions[universalRouterVersion].length === 0) {
+      return {
+        statusCode: 400,
+        errorCode: 'UNSUPPORTED_ROUTER_VERSION',
+        detail: `Unsupported Ring router version: ${universalRouterVersion}`,
+      }
+    }
     const excludedProtocolsFromMixed = protocolVersionsToBeExcludedFromMixed(universalRouterVersion)
     const shouldEnableMixedRouteEthWeth = enableMixedRouteEthWeth(requestSourceHeader)
 
@@ -331,6 +343,11 @@ export class QuoteHandler extends APIGLambdaHandler<
       parsedDebugRoutingConfig = JSON.parse(debugRoutingConfig)
     }
 
+    const sender = params.event.headers?.['x-ring-settlement-sender']
+    if (sender !== undefined && (!/^0x[0-9a-f]{40}$/i.test(sender) ||
+        (simulateFromAddress && sender.toLowerCase() !== simulateFromAddress.toLowerCase()))) {
+      return { statusCode: 400, errorCode: 'INVALID_SETTLEMENT_SENDER', detail: 'Invalid settlement sender' }
+    }
     const routingConfig: AlphaRouterConfig = {
       ...DEFAULT_ROUTING_CONFIG_BY_CHAIN(chainId),
       ...(minSplits ? { minSplits } : {}),
@@ -340,6 +357,7 @@ export class QuoteHandler extends APIGLambdaHandler<
       ...(quoteSpeed ? QUOTE_SPEED_CONFIG[quoteSpeed] : {}),
       ...(intent ? INTENT_SPECIFIC_CONFIG[intent] : {}),
       ...parsedDebugRoutingConfig,
+      ...(sender && { settlementSender: sender }),
       // Only when enableFeeOnTransferFeeFetching is explicitly set to true, then we
       // override usedCachedRoutes to false. This is to ensure that we don't use
       // accidentally override usedCachedRoutes in the normal path.
@@ -351,6 +369,8 @@ export class QuoteHandler extends APIGLambdaHandler<
       enableMixedRouteWithUR1_2: 100 >= Math.random() * 100, // enable mixed route with UR v1.2 fix at 50%, to see whether we see quote endpoint perf improvement.
       enableDebug: enableDebug,
       hooksOptions: hooksOptions,
+      requestId,
+      asyncRequestId,
     }
 
     metric.putMetric(`${intent}Intent`, 1, MetricLoggerUnit.Count)
@@ -395,6 +415,7 @@ export class QuoteHandler extends APIGLambdaHandler<
       metric.putMetric('Simulation Requested', 1, MetricLoggerUnit.Count)
     }
 
+    const refresh = { requestId, universalRouterVersion, slippageTolerance: swapParams?.slippageTolerance?.toFixed(2) }
     switch (type) {
       case 'exactIn':
         amount = CurrencyAmount.fromRawAmount(currencyIn, JSBI.BigInt(amountRaw))
@@ -429,7 +450,9 @@ export class QuoteHandler extends APIGLambdaHandler<
           }. Chain: ${chainId}`
         )
 
-        swapRoute = await router.route(amount, currencyOut, TradeType.EXACT_INPUT, swapParams, routingConfig)
+        swapRoute = await refreshContext.run(refresh, () =>
+          router.route(amount, currencyOut, TradeType.EXACT_INPUT, swapParams, routingConfig)
+        )
         break
       case 'exactOut':
         amount = CurrencyAmount.fromRawAmount(currencyOut, JSBI.BigInt(amountRaw))
@@ -463,10 +486,20 @@ export class QuoteHandler extends APIGLambdaHandler<
           }. Chain: ${chainId}`
         )
 
-        swapRoute = await router.route(amount, currencyIn, TradeType.EXACT_OUTPUT, swapParams, routingConfig)
+        swapRoute = await refreshContext.run(refresh, () =>
+          router.route(amount, currencyIn, TradeType.EXACT_OUTPUT, swapParams, routingConfig)
+        )
         break
       default:
         throw new Error('Invalid swap type')
+    }
+
+    if (
+      swapRoute?.methodParameters &&
+      needsExecutionProof(chainId, swapRoute.route) &&
+      (!('settlementVerified' in swapRoute) || swapRoute.settlementVerified !== true)
+    ) {
+      return { statusCode: 404, errorCode: 'NO_ROUTE', detail: 'Cannot verify execution on the selected router' }
     }
 
     if (!swapRoute) {
@@ -505,6 +538,21 @@ export class QuoteHandler extends APIGLambdaHandler<
       trade,
     } = swapRoute
 
+    // Mixed routes can fail SDK mid-price calculation. Leave the optional field
+    // absent in that case so consumers do not interpret an unknown impact as zero.
+    let priceImpact: Percent | undefined
+    try {
+      priceImpact = trade?.priceImpact
+    } catch (error) {
+      log.error({ error }, 'Error calculating price impact')
+      metric.putMetric('ErrorCalculatingPriceImpact', 1, MetricLoggerUnit.Count)
+    }
+
+    if (hitsCachedRoute && priceImpact?.greaterThan(new Percent(20, 10000))) {
+      metric.putMetric('CachedRoutePriceImpactTooHigh', 1, MetricLoggerUnit.Count)
+      metric.putMetric(`CachedRoutePriceImpactTooHighChainId${chainId}`, 1, MetricLoggerUnit.Count)
+    }
+
     const estimatedGasUsed = adhocCorrectGasUsed(preProcessedEstimatedGasUsed, chainId)
     const estimatedGasUsedUSD = adhocCorrectGasUsedUSD(
       preProcessedEstimatedGasUsed,
@@ -538,7 +586,10 @@ export class QuoteHandler extends APIGLambdaHandler<
     for (const subRoute of route) {
       const { amount, quote, tokenPath } = subRoute
 
-      const pools = (subRoute.protocol == Protocol.V2 || subRoute.protocol == Protocol.FEWV2) ? subRoute.route.pairs : subRoute.route.pools
+      const pools =
+        subRoute.protocol == Protocol.V2 || subRoute.protocol == Protocol.FEWV2
+          ? subRoute.route.pairs
+          : subRoute.route.pools
       const curRoute: SupportedPoolInRoute[] = []
       for (let i = 0; i < pools.length; i++) {
         const nextPool = pools[i]
@@ -574,15 +625,17 @@ export class QuoteHandler extends APIGLambdaHandler<
           const sqrtRatioX96 = pool.sqrtRatioX96
           const tickCurrent = pool.tickCurrent
 
+          if (
+            hooks !== ADDRESS_ZERO &&
+            !HOOKS_ADDRESSES_ALLOWLIST[chainId].some((address) => address.toLowerCase() === hooks.toLowerCase())
+          ) {
+            metric.putMetric(`V4UndesiredHooksOnChain${chainId}`, 1, MetricLoggerUnit.Count)
+            metric.putMetric(`V4UndesiredHooksOnChain${chainId}Hooks${hooks}`, 1, MetricLoggerUnit.Count)
+          }
+
           curRoute.push({
             type: 'v4-pool',
-            address: v4PoolProvider.getPoolId(
-              token0,
-              token1,
-              fee,
-              tickSpacing,
-              hooks
-            ).poolId,
+            address: v4PoolProvider.getPoolId(token0, token1, fee, tickSpacing, hooks).poolId,
             tokenIn: {
               chainId: tokenIn.chainId,
               decimals: tokenIn.decimals.toString(),
@@ -771,8 +824,7 @@ export class QuoteHandler extends APIGLambdaHandler<
             amountIn: edgeAmountIn,
             amountOut: edgeAmountOut,
           })
-        }
-        else {
+        } else {
           throw new Error(`Unsupported pool type ${JSON.stringify(nextPool)}`)
         }
       }
@@ -782,7 +834,23 @@ export class QuoteHandler extends APIGLambdaHandler<
 
     const routeString = routeAmountsToString(route)
 
+    const tokenFeeDiagnostics: QuoteResponse['tokenFeeDiagnostics'] = {}
+    if (enableFeeOnTransferFeeFetching) {
+      for (const [address, properties] of Object.entries(swapRoute.tokenProperties ?? {})) {
+        const fee = properties.tokenFeeResult
+        tokenFeeDiagnostics[address.toLowerCase()] = {
+          status: fee?.status ?? (fee?.buyFeeBps && fee.sellFeeBps ? 'measured' : 'unknown'),
+          incomplete: fee?.incomplete,
+          buyFeeBps: fee?.buyFeeBps?.toString(),
+          sellFeeBps: fee?.sellFeeBps?.toString(),
+          feeTakenOnTransfer: fee?.feeTakenOnTransfer ?? undefined,
+          externalTransferFailed: fee?.externalTransferFailed ?? undefined,
+          sellReverted: fee?.sellReverted ?? undefined,
+        }
+      }
+    }
     const result: QuoteResponse = {
+      ...(enableFeeOnTransferFeeFetching && { tokenFeeDiagnostics }),
       methodParameters,
       blockNumber: blockNumber.toString(),
       amount: amount.quotient.toString(),
@@ -810,7 +878,7 @@ export class QuoteHandler extends APIGLambdaHandler<
       portionRecipient: outputPortionAmount && portionRecipient,
       portionAmount: outputPortionAmount?.quotient.toString(),
       portionAmountDecimals: outputPortionAmount?.toExact(),
-      priceImpact: trade?.priceImpact?.toFixed(),
+      priceImpact: priceImpact?.toFixed(),
     }
 
     this.logRouteMetrics(
@@ -867,7 +935,7 @@ export class QuoteHandler extends APIGLambdaHandler<
             }
             break
           case Protocol.V2:
-            if (/*chainId === ChainId.MAINNET || */!excludeV2) {
+            if (/*chainId === ChainId.MAINNET || */ !excludeV2) {
               if (URVersionsToProtocolVersions[universalRouterVersion].includes(Protocol.V2)) {
                 protocols.push(Protocol.V2)
               }
@@ -893,7 +961,15 @@ export class QuoteHandler extends APIGLambdaHandler<
         }
       }
 
-      return protocols
+      // Empty protocols means 'all' to AlphaRouter. Never widen an explicit
+      // request if none of the requested protocols can execute on this chain.
+      const supported = protocols.filter((protocol) => canQuote(chainId, protocol))
+      if (requestedProtocols.length && !supported.length) return undefined
+      return supported
+    } else if (!canQuote(chainId, Protocol.V3)) {
+      return !forceCrossProtocol && URVersionsToProtocolVersions[universalRouterVersion].includes(Protocol.FEWV2)
+        ? [Protocol.FEWV2]
+        : undefined
     } else if (!forceCrossProtocol) {
       return [Protocol.V3]
     } else {

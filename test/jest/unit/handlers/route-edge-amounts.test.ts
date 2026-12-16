@@ -6,7 +6,7 @@ import { Pair as FewPair } from '@ring-protocol/few-v2-sdk'
 import { Pool as V3Pool } from '@ring-protocol/v3-sdk'
 import { Pool as V4Pool } from '@ring-protocol/v4-sdk'
 import { UNIVERSAL_ROUTER_VERSION } from '@ring-protocol/universal-router-sdk'
-import { V4_ETH_WETH_FAKE_POOL } from '@ring-protocol/smart-order-router'
+import { SimulationStatus, V4_ETH_WETH_FAKE_POOL } from '@ring-protocol/smart-order-router'
 import { QuoteHandler } from '../../../../lib/handlers/quote/quote'
 
 const chains = [ChainId.MAINNET, ChainId.BNB, ChainId.BASE, ChainId.ARBITRUM_ONE,
@@ -15,6 +15,10 @@ const fewChains = [ChainId.MAINNET, ChainId.BNB, ChainId.HYPER_MAINNET, ChainId.
 const cases = chains.flatMap((chainId) => [Protocol.V2, Protocol.V3, Protocol.V4, Protocol.MIXED,
   ...(fewChains.includes(chainId) ? [Protocol.FEWV2] : [])]
   .flatMap((protocol) => ['exactIn', 'exactOut'].map((type) => ({ chainId, protocol, type }))))
+
+for (const type of ['exactIn', 'exactOut']) {
+  cases.push({ chainId: ChainId.MEGAETH_MAINNET, protocol: Protocol.V3, type })
+}
 
 function makePool(protocol: Protocol, a: Token, b: Token) {
   const reserve = (token: Token) => CurrencyAmount.fromRawAmount(token, '1000000000000000000000000')
@@ -63,6 +67,11 @@ describe('quote response amounts on existing and newly added networks', () => {
         const gasCost = CurrencyAmount.fromRawAmount(quoteCurrency, '1')
         const router = { route: jest.fn().mockResolvedValue({
           quote, quoteGasAdjusted: quote, route: subroutes,
+          ...(chainId === ChainId.MEGAETH_MAINNET && {
+            methodParameters: { to: input.address, value: '0x0', calldata: '0x1234' },
+            simulationStatus: SimulationStatus.Succeeded,
+            settlementVerified: reverse,
+          }),
           estimatedGasUsed: BigNumber.from(10000000),
           estimatedGasUsedQuoteToken: gasCost, estimatedGasUsedUSD: gasCost,
           gasPriceWei: BigNumber.from(1), blockNumber: BigNumber.from(1234),
@@ -74,7 +83,7 @@ describe('quote response amounts on existing and newly added networks', () => {
         const poolAddress = '0x4444444444444444444444444444444444444444'
         const provider = { getPoolAddress: () => ({ poolAddress }), getPoolId: () => ({ poolId: '0x' + '44'.repeat(32) }) }
         const response = await (handler as any).handleRequestInternal({
-          event: { headers: { 'x-universal-router-version': UNIVERSAL_ROUTER_VERSION(chainId) } },
+          event: { headers: { 'x-ring-settlement-sender': poolAddress, 'x-universal-router-version': UNIVERSAL_ROUTER_VERSION(chainId) } },
           requestQueryParams: {
             tokenInAddress: input.address, tokenOutAddress: output.address,
             tokenInChainId: chainId, tokenOutChainId: chainId, amount: amountRaw, type,
@@ -87,7 +96,18 @@ describe('quote response amounts on existing and newly added networks', () => {
             metric: { putMetric: jest.fn() }, log: { info: jest.fn(), debug: jest.fn() },
           },
         }, Date.now())
+        if (chainId === ChainId.HYPER_MAINNET && protocol !== Protocol.FEWV2) {
+          expect(response).toMatchObject({ statusCode: 400, errorCode: 'INVALID_PROTOCOL' })
+          expect(router.route).not.toHaveBeenCalled()
+          continue
+        }
+        if (chainId === ChainId.MEGAETH_MAINNET && !reverse) {
+          // A successful gas estimate alone does not verify recipient balances.
+          expect(response).toMatchObject({ statusCode: 404, errorCode: 'NO_ROUTE' })
+          continue
+        }
         expect(response.statusCode).toBe(200)
+        expect(router.route.mock.calls[0][4].settlementSender).toBe(poolAddress)
         const body = JSON.parse(JSON.stringify(response.body))
         expect(body.amount).toBe(amountRaw)
         expect(body.quote).toBe(quoteRaw)

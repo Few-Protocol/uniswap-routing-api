@@ -11,14 +11,18 @@ jest.mock('aws-cdk-lib/aws-lambda-nodejs', () => {
     NodejsFunction: class extends lambda.Function {
       constructor(scope: any, id: string, props: any) {
         const { entry, bundling, handler, ...rest } = props
-        super(scope, id, { ...rest, handler: 'index.handler', code: lambda.Code.fromInline('exports.handler = async () => ({})') })
+        super(scope, id, {
+          ...rest,
+          handler: 'index.handler',
+          code: lambda.Code.fromInline('exports.handler = async () => ({})'),
+        })
       }
     },
   }
 })
 
 jest.mock('../../../../lib/cron/cache-config', () => ({
-  chainProtocols: [56, 999, 4663].map(chainId => ({ chainId, protocol: 'FEWV2', timeout: 840000 })),
+  chainProtocols: [56, 999, 4663].map((chainId) => ({ chainId, protocol: 'FEWV2', timeout: 840000 })),
 }))
 
 import { RoutingAPIStack } from '../../../../bin/stacks/routing-api-stack'
@@ -43,7 +47,12 @@ const rpcConfiguration = {
 // Evaluate the real deploy.sh app map with synthetic inputs, without loading .env.
 // Supplying the fixture directly to the stack would miss keys omitted by bin/app.ts.
 function readAppRpcConfiguration(): Record<string, string> {
-  const file = ts.createSourceFile('app.ts', readFileSync(resolve(__dirname, '../../../../bin/app.ts'), 'utf8'), ts.ScriptTarget.Latest, true)
+  const file = ts.createSourceFile(
+    'app.ts',
+    readFileSync(resolve(__dirname, '../../../../bin/app.ts'), 'utf8'),
+    ts.ScriptTarget.Latest,
+    true
+  )
   let initializer: ts.Expression | undefined
   for (const statement of file.statements) {
     if (!ts.isVariableStatement(statement)) continue
@@ -52,29 +61,52 @@ function readAppRpcConfiguration(): Record<string, string> {
     }
   }
   expect(initializer).toBeDefined()
-  const script = ts.transpileModule(`result = ${initializer!.getText(file)}`, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText
+  const script = ts.transpileModule(`result = ${initializer!.getText(file)}`, {
+    compilerOptions: { target: ts.ScriptTarget.ES2020 },
+  }).outputText
   const context: any = { process: { env: rpcConfiguration } }
   runInNewContext(script, context)
   return context.result
 }
 
 describe('RPC deployment configuration', () => {
-  test('passes Arc, Ink and every existing RPC entry from the app to both quote lambdas', () => {
-    const stack = new RoutingAPIStack(new cdk.App(), 'Audit', {
-      env: { account: '123456789012', region: 'us-east-1' },
-      stage: 'local', provisionedConcurrency: 0, jsonRpcProviders: readAppRpcConfiguration(),
-      ethGasStationInfoUrl: 'https://gas.example.invalid',
-      tenderlyUser: '', tenderlyProject: '', tenderlyAccessKey: '', tenderlyNodeApiKey: '',
-      unicornSecret: 'synthetic-debug-value',
-      uniGraphQLEndpoint: 'https://graphql.example.invalid', uniGraphQLHeaderOrigin: 'https://example.invalid',
-    })
-    const template = Template.fromStack(stack.node.findChild('RoutingLambdaStack') as cdk.Stack)
-    const environments = Object.values(template.findResources('AWS::Lambda::Function'))
-      .map((resource: any) => resource.Properties.Environment?.Variables)
-      .filter((env: any) => env?.WEB3_RPC_4663)
-    expect(environments).toHaveLength(2)
-    for (const env of environments) expect(env).toMatchObject(rpcConfiguration)
-  })
+  test.each([false, true])(
+    'passes all RPC entries to both quote lambdas with optional GraphQL enabled=%s',
+    (enabled) => {
+      const stack = new RoutingAPIStack(new cdk.App(), 'Audit', {
+        env: { account: '123456789012', region: 'us-east-1' },
+        stage: 'local',
+        provisionedConcurrency: 0,
+        jsonRpcProviders: readAppRpcConfiguration(),
+        ethGasStationInfoUrl: 'https://gas.example.invalid',
+        tenderlyUser: '',
+        tenderlyProject: '',
+        tenderlyAccessKey: '',
+        tenderlyNodeApiKey: '',
+        unicornSecret: 'synthetic-debug-value',
+        ...(enabled
+          ? { uniGraphQLEndpoint: 'https://graphql.example.invalid', uniGraphQLHeaderOrigin: 'https://example.invalid' }
+          : {}),
+      })
+      const template = Template.fromStack(stack.node.findChild('RoutingLambdaStack') as cdk.Stack)
+      const environments = Object.values(template.findResources('AWS::Lambda::Function'))
+        .map((resource: any) => resource.Properties.Environment?.Variables)
+        .filter((env: any) => env?.WEB3_RPC_4663)
+      expect(environments).toHaveLength(2)
+      for (const env of environments) {
+        expect(env).toMatchObject(rpcConfiguration)
+        if (enabled) {
+          expect(env).toMatchObject({
+            GQL_URL: 'https://graphql.example.invalid',
+            GQL_H_ORGN: 'https://example.invalid',
+          })
+        } else {
+          expect(env).not.toHaveProperty('GQL_URL')
+          expect(env).not.toHaveProperty('GQL_H_ORGN')
+        }
+      }
+    }
+  )
 
   test('preserves all configured RPC values through the existing app configuration map', () => {
     expect(readAppRpcConfiguration()).toEqual(rpcConfiguration)

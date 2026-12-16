@@ -1,3 +1,4 @@
+import { needsExecutionProof } from '../../../../lib/util/quote-capabilities'
 import { expect } from '@jest/globals'
 import { QuoteHandler } from '../../../../lib/handlers/quote/quote'
 import { ChainId } from '@ring-protocol/sdk-core'
@@ -115,4 +116,31 @@ describe('QuoteHandler', () => {
       ).toEqual([Protocol.V4])
     })
   })
+})
+
+describe('chain quote capabilities', () => {
+  const request = (chain: ChainId, protocols?: string[], version = UniversalRouterVersion.V2_0) =>
+    QuoteHandler.protocolsFromRequest(chain, '', '', version, protocols)
+  const all = ['FewV2', 'V2', 'V3', 'V4']
+  it('keeps only FewV2 on HyperEVM without widening a restricted request', () => {
+    expect(request(ChainId.HYPER_MAINNET, all)).toEqual([Protocol.FEWV2])
+    expect(request(ChainId.HYPER_MAINNET)).toEqual([Protocol.FEWV2])
+    expect(request(ChainId.HYPER_MAINNET, ['V3'])).toBeUndefined()
+    expect(request(ChainId.HYPER_MAINNET, all, UniversalRouterVersion.V1_2)).toBeUndefined()
+  })
+  it('preserves V3 on MegaETH while excluding the unconfigured V4 quoter', () => {
+    expect(request(ChainId.MEGAETH_MAINNET, all)).toEqual([Protocol.FEWV2, Protocol.V2, Protocol.V3])
+    expect(request(ChainId.MEGAETH_MAINNET, ['V4'])).toBeUndefined()
+    expect(request(ChainId.MEGAETH_MAINNET, ['FewV2', 'V4'])).toEqual([Protocol.FEWV2])
+    expect(request(ChainId.MAINNET, all)).toEqual([Protocol.FEWV2, Protocol.V2, Protocol.V3, Protocol.V4])
+  })
+})
+
+test('MegaETH requires executable proof even for a single V3 leg of a split', () => {
+  const legs = [{ protocol: Protocol.FEWV2 }]
+  expect(needsExecutionProof(ChainId.MEGAETH_MAINNET, legs)).toBe(false)
+  for (const protocol of [Protocol.V3, Protocol.MIXED]) {
+    expect(needsExecutionProof(ChainId.MEGAETH_MAINNET, [...legs, { protocol }])).toBe(true)
+    expect(needsExecutionProof(ChainId.MAINNET, [...legs, { protocol }])).toBe(false)
+  }
 })

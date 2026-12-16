@@ -12,3 +12,4 @@ cache
 nouse
 scripts/*.log
 .omc/
+/vendor/ring-protocol/*.tgz

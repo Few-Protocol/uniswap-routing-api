@@ -49,8 +49,8 @@ export class RoutingAPIStage extends Stage {
       graphBearerToken_ARB?: string
       graphBearerToken_BASE?: string
       graphBearerToken_UNICHAIN?: string
-      uniGraphQLEndpoint: string
-      uniGraphQLHeaderOrigin: string
+      uniGraphQLEndpoint?: string
+      uniGraphQLHeaderOrigin?: string
     }
   ) {
     super(scope, id, props)
@@ -129,6 +129,7 @@ export class RoutingAPIPipeline extends Stack {
         'arn:aws:codestar-connections:us-east-1:513278913266:connection/4806faf1-c31e-4ea2-a5bf-c6fc1fa79487',
     })
 
+    const useLegacyFees = String(this.node.tryGetContext('legacyTokenFeeGraphql')) === 'true'
     const synthStep = new CodeBuildStep('Synth', {
       input: code,
       buildEnvironment: {
@@ -142,7 +143,7 @@ export class RoutingAPIPipeline extends Stack {
       commands: [
         'echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" > .npmrc && npm ci',
         'npm run build',
-        'npx cdk synth',
+        useLegacyFees ? 'npx cdk synth -c legacyTokenFeeGraphql=true' : 'npx cdk synth',
       ],
     })
 
@@ -253,8 +254,16 @@ export class RoutingAPIPipeline extends Stack {
     }
 
     // Beta us-east-1
+    // Only resolve the old secret keys for deployments explicitly using the legacy adapter.
+    const legacyFeeSettings = useLegacyFees
+      ? {
+          uniGraphQLEndpoint: routingApiNewSecrets.secretValueFromJson('uni-graphql-endpoint').toString(),
+          uniGraphQLHeaderOrigin: routingApiNewSecrets.secretValueFromJson('uni-graphql-header-origin').toString(),
+        }
+      : {}
+
     const betaUsEast2Stage = new RoutingAPIStage(this, 'beta-us-east-1', {
-      env: { account: '513278913266'/*145079444317*/, region: 'us-east-1' },
+      env: { account: '513278913266' /*145079444317*/, region: 'us-east-1' },
       jsonRpcProviders: jsonRpcProviders,
       internalApiKey: internalApiKey.secretValue.toString(),
       provisionedConcurrency: 5,
@@ -279,8 +288,7 @@ export class RoutingAPIPipeline extends Stack {
       graphBearerToken_BNB: routingApiNewSecrets.secretValueFromJson('goldsky-api-key').toString(),
       graphBearerToken_MEGAETH: routingApiNewSecrets.secretValueFromJson('goldsky-api-key').toString(),
       graphBearerToken_X_LAYER: routingApiNewSecrets.secretValueFromJson('graph-bearer-token-x-layer').toString(),
-      uniGraphQLEndpoint: routingApiNewSecrets.secretValueFromJson('uni-graphql-endpoint').toString(),
-      uniGraphQLHeaderOrigin: routingApiNewSecrets.secretValueFromJson('uni-graphql-header-origin').toString(),
+      ...legacyFeeSettings,
     })
 
     const betaUsEast2AppStage = pipeline.addStage(betaUsEast2Stage)
@@ -316,8 +324,7 @@ export class RoutingAPIPipeline extends Stack {
       graphBearerToken_BNB: routingApiNewSecrets.secretValueFromJson('goldsky-api-key').toString(),
       graphBearerToken_MEGAETH: routingApiNewSecrets.secretValueFromJson('goldsky-api-key').toString(),
       graphBearerToken_X_LAYER: routingApiNewSecrets.secretValueFromJson('graph-bearer-token-x-layer').toString(),
-      uniGraphQLEndpoint: routingApiNewSecrets.secretValueFromJson('uni-graphql-endpoint').toString(),
-      uniGraphQLHeaderOrigin: routingApiNewSecrets.secretValueFromJson('uni-graphql-header-origin').toString(),
+      ...legacyFeeSettings,
     })
 
     const prodUsEast2AppStage = pipeline.addStage(prodUsEast2Stage)
@@ -413,8 +420,8 @@ new RoutingAPIStack(app, 'RoutingAPIStack', {
   tenderlyAccessKey: process.env.TENDERLY_ACCESS_KEY!,
   tenderlyNodeApiKey: process.env.TENDERLY_NODE_API_KEY!,
   unicornSecret: process.env.UNICORN_SECRET!,
-  uniGraphQLEndpoint: process.env.GQL_URL!,
-  uniGraphQLHeaderOrigin: process.env.GQL_H_ORGN!,
+  uniGraphQLEndpoint: process.env.GQL_URL,
+  uniGraphQLHeaderOrigin: process.env.GQL_H_ORGN,
   alchemyQueryKey: process.env.ALCHEMY_QUERY_KEY!,
   alchemyQueryKey2: process.env.ALCHEMY_QUERY_KEY_2!,
   graphBaseV4SubgraphId: process.env.GRAPH_BASE_V4_SUBGRAPH_ID!,

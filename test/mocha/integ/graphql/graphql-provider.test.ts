@@ -1,11 +1,10 @@
 import { ChainId } from '@ring-protocol/sdk-core'
 import { expect } from 'chai'
 import { UniGraphQLProvider } from '../../../../lib/graphql/graphql-provider'
-import dotenv from 'dotenv'
-
-dotenv.config()
+import { useFeeService } from './fee-service'
 
 describe('integration test for UniGraphQLProvider', () => {
+  useFeeService()
   let provider: UniGraphQLProvider
 
   beforeEach(() => {
@@ -42,7 +41,7 @@ describe('integration test for UniGraphQLProvider', () => {
     const tokensInfoResponse = await provider.getTokensInfo(chainId, addresses)
 
     expect(tokensInfoResponse?.tokens).to.not.be.undefined
-    expect(tokensInfoResponse.tokens.length == 2)
+    expect(tokensInfoResponse.tokens).to.have.length(2)
     const token1 = tokensInfoResponse.tokens.find((tokenInfo) => tokenInfo.address === addresses[0])
     const token2 = tokensInfoResponse.tokens.find((tokenInfo) => tokenInfo.address === addresses[1])
     expect(token1).to.not.be.undefined

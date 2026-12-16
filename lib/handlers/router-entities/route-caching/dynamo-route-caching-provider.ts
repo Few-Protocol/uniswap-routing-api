@@ -16,6 +16,7 @@ import { AWSError, DynamoDB, Lambda } from 'aws-sdk'
 import { ChainId, Currency, CurrencyAmount, Fraction, Token, TradeType } from '@ring-protocol/sdk-core'
 import { Protocol } from '@ring-protocol/router-sdk'
 import { SwapOptions } from '@ring-protocol/smart-order-router'
+import { refreshContext } from './refresh-context'
 import { PairTradeTypeChainId } from './model/pair-trade-type-chain-id'
 import { CachedRoutesMarshaller } from '../../marshalling/cached-routes-marshaller'
 import { PromiseResult } from 'aws-sdk/lib/request'
@@ -359,6 +360,7 @@ export class DynamoRouteCachingProvider extends IRouteCachingProvider {
         amount,
         currentBlockNumber,
         cachedRoutes.routes.map((route) => route.routeId),
+        protocols,
         alphaRouterConfig,
         swapOptions
       )
@@ -372,6 +374,7 @@ export class DynamoRouteCachingProvider extends IRouteCachingProvider {
     amount: CurrencyAmount<Currency>,
     currentBlockNumber: number,
     cachedRoutesRouteIds: number[],
+    requestedProtocols: Protocol[],
     alphaRouterConfig?: AlphaRouterConfig,
     swapOptions?: SwapOptions
   ): Promise<void> {
@@ -409,9 +412,11 @@ export class DynamoRouteCachingProvider extends IRouteCachingProvider {
       // if no Item is found it means we need to send a caching request
       if (shouldSendCachingRequest) {
         metric.putMetric('CachingQuoteForRoutesDbRequestSent', 1, MetricLoggerUnit.Count)
+        const refreshProtocols = [Protocol.V2, Protocol.V3, Protocol.V4, Protocol.MIXED]
+        if (requestedProtocols.includes(Protocol.FEWV2)) refreshProtocols.push(Protocol.FEWV2)
         this.sendAsyncCachingRequest(
           partitionKey,
-          [Protocol.V2, Protocol.V3, Protocol.V4, Protocol.MIXED],
+          refreshProtocols,
           amount,
           cachedRoutesRouteIds,
           alphaRouterConfig,
@@ -434,13 +439,18 @@ export class DynamoRouteCachingProvider extends IRouteCachingProvider {
     alphaRouterConfig?: AlphaRouterConfig,
     swapOptions?: SwapOptions
   ): void {
-    // Preserve the legacy V1.2/V2.0 refresh rules; only the newer ABI needs explicit selection.
-    const routerVersion = alphaRouterConfig?.universalRouterVersion ?? UNIVERSAL_ROUTER_VERSION(partitionKey.chainId)
+    // A legacy V1.2 refresh would drop FewV2 and V4 from the requested protocols.
+    const refresh = refreshContext.getStore()
+    const routerVersion =
+      alphaRouterConfig?.universalRouterVersion ??
+      refresh?.universalRouterVersion ??
+      UNIVERSAL_ROUTER_VERSION(partitionKey.chainId)
     const payload = {
       headers: {
-        'x-universal-router-version': routerVersion === UniversalRouterVersion.V2_1_1
-          ? routerVersion
-          : protocols.includes(Protocol.V4)
+        'x-universal-router-version':
+          routerVersion === UniversalRouterVersion.V2_1_1
+            ? routerVersion
+            : protocols.includes(Protocol.V4) || protocols.includes(Protocol.FEWV2)
             ? UniversalRouterVersion.V2_0
             : UniversalRouterVersion.V1_2,
       },
@@ -454,10 +464,13 @@ export class DynamoRouteCachingProvider extends IRouteCachingProvider {
         protocols: protocols.map((protocol) => protocol.toLowerCase()).join(','),
         intent: INTENT.CACHING,
         requestSource: 'routing-api',
-        cachedRoutesRouteIds: serializeRouteIds(cachedRoutesRouteIds),
+        cachedRoutesRouteIds: cachedRoutesRouteIds.length ? serializeRouteIds(cachedRoutesRouteIds) : undefined,
         enableDebug: alphaRouterConfig?.enableDebug,
         swapOptions: swapOptions?.simulate?.fromAddress,
         enableUniversalRouter: true,
+        asyncRequestId: alphaRouterConfig?.requestId ?? refresh?.requestId,
+        // Lambda receives query parameters, not SDK Percent objects.
+        slippageTolerance: swapOptions?.slippageTolerance?.toFixed(2) ?? refresh?.slippageTolerance,
       },
     }
 

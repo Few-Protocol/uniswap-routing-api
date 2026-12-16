@@ -1,4 +1,11 @@
-import { isPoolFeeDynamic, log, nativeOnChain, V4SubgraphPool } from '@ring-protocol/smart-order-router'
+import {
+  isPoolFeeDynamic,
+  log,
+  metric,
+  MetricLoggerUnit,
+  nativeOnChain,
+  V4SubgraphPool,
+} from '@ring-protocol/smart-order-router'
 import { Hook } from '@ring-protocol/v4-sdk'
 import {
   HOOKS_ADDRESSES_ALLOWLIST,
@@ -18,10 +25,66 @@ import {
   ZORA_POST_HOOK_ON_BASE_v2_2,
   ZORA_POST_HOOK_ON_BASE_v2_2_1,
   ZORA_POST_HOOK_ON_BASE_v2_3_0,
+  ZORA_POST_HOOK_ON_BASE_v2_4_0,
+  ZORA_POST_HOOK_ON_BASE_v2_6_0,
+  CLANKER_DYNAMIC_FEE_HOOKS_ADDRESS_ON_BASE,
+  CLANKER_STATIC_FEE_HOOKS_ADDRESS_ON_BASE,
+  CLANKER_DYNAMIC_FEE_HOOKS_ADDRESS_ON_BASE_v2,
+  CLANKER_STATIC_FEE_HOOKS_ADDRESS_ON_BASE_v2,
+  CLANKER_DYNAMIC_FEE_HOOKS_ADDRESS_ON_ARBITRUM,
+  CLANKER_STATIC_FEE_HOOKS_ADDRESS_ON_ARBITRUM,
+  CLANKER_DYNAMIC_FEE_HOOKS_ADDRESS_ON_UNICHAIN,
+  CLANKER_STATIC_FEE_HOOKS_ADDRESS_ON_UNICHAIN,
+  CLANKER_STATIC_FEE_HOOKS_ADDRESS_ON_MAINNET,
+  CLANKER_STATIC_FEE_HOOKS_ADDRESS_ON_MONAD,
+  CLANKER_DYNAMIC_FEE_HOOKS_ADDRESS_ON_BSC,
 } from './hooksAddressesAllowlist'
 import { ChainId, Currency, Token } from '@ring-protocol/sdk-core'
 import { PriorityQueue } from '@datastructures-js/priority-queue'
 import { ADDRESS_ZERO } from '@ring-protocol/router-sdk'
+
+const CLANKER_HOOKS = new Set([
+  CLANKER_DYNAMIC_FEE_HOOKS_ADDRESS_ON_BASE,
+  CLANKER_STATIC_FEE_HOOKS_ADDRESS_ON_BASE,
+  CLANKER_DYNAMIC_FEE_HOOKS_ADDRESS_ON_BASE_v2,
+  CLANKER_STATIC_FEE_HOOKS_ADDRESS_ON_BASE_v2,
+  CLANKER_DYNAMIC_FEE_HOOKS_ADDRESS_ON_ARBITRUM,
+  CLANKER_STATIC_FEE_HOOKS_ADDRESS_ON_ARBITRUM,
+  CLANKER_DYNAMIC_FEE_HOOKS_ADDRESS_ON_UNICHAIN,
+  CLANKER_STATIC_FEE_HOOKS_ADDRESS_ON_UNICHAIN,
+  CLANKER_STATIC_FEE_HOOKS_ADDRESS_ON_MAINNET,
+  CLANKER_STATIC_FEE_HOOKS_ADDRESS_ON_MONAD,
+  CLANKER_DYNAMIC_FEE_HOOKS_ADDRESS_ON_BSC,
+])
+
+const ZORA_HOOKS = new Set([
+  ZORA_CREATOR_HOOK_ON_BASE_v1,
+  ZORA_CREATOR_HOOK_ON_BASE_v1_0_0_1,
+  ZORA_CREATOR_HOOK_ON_BASE_v1_1_1,
+  ZORA_CREATOR_HOOK_ON_BASE_v1_1_1_1,
+  ZORA_CREATOR_HOOK_ON_BASE_v1_1_2,
+  ZORA_CREATOR_HOOK_ON_BASE_v2_2,
+  ZORA_CREATOR_HOOK_ON_BASE_v2_2_1,
+  ZORA_POST_HOOK_ON_BASE_v1,
+  ZORA_POST_HOOK_ON_BASE_v1_0_0_1,
+  ZORA_POST_HOOK_ON_BASE_v1_0_0_2,
+  ZORA_POST_HOOK_ON_BASE_v1_1_1,
+  ZORA_POST_HOOK_ON_BASE_v1_1_1_1,
+  ZORA_POST_HOOK_ON_BASE_v1_1_2,
+  ZORA_POST_HOOK_ON_BASE_v2_2,
+  ZORA_POST_HOOK_ON_BASE_v2_2_1,
+  ZORA_POST_HOOK_ON_BASE_v2_3_0,
+  ZORA_POST_HOOK_ON_BASE_v2_4_0,
+  ZORA_POST_HOOK_ON_BASE_v2_6_0,
+])
+
+// Apply the same TVL floor before both selection passes. Otherwise the
+// allowlist re-adds discarded pools, including those with swap permissions.
+function passesHookLiquidityFloor(pool: V4SubgraphPool, chainId: ChainId): boolean {
+  const hook = pool.hooks.toLowerCase()
+  const hasFloor = CLANKER_HOOKS.has(hook) || (chainId === ChainId.BASE && ZORA_HOOKS.has(hook))
+  return !hasFloor || pool.tvlETH > 0.001
+}
 
 type V4PoolGroupingKey = string
 const TOP_GROUPED_V4_POOLS = 10
@@ -40,6 +103,8 @@ function isHooksPoolRoutable(pool: V4SubgraphPool, chainId: ChainId): boolean {
       pool.token1.id === ADDRESS_ZERO
         ? nativeOnChain(chainId)
         : new Token(chainId, pool.token1.id, parseInt(pool.token1.decimals), pool.token1.symbol, pool.token1.name)
+
+    metric.putMetric(`Hook.hasSwapPermissions.${Hook.hasSwapPermissions(pool.hooks)}`, 1, MetricLoggerUnit.Count)
 
     return (
       // if hook address is ADDRESS_ZERO, it means the pool is not a hooks pool
@@ -98,7 +163,8 @@ const V4SubgraphPoolComparator = (a: V4SubgraphPool, b: V4SubgraphPool) => {
 export function v4HooksPoolsFiltering(chainId: ChainId, pools: Array<V4SubgraphPool>): Array<V4SubgraphPool> {
   const v4PoolsByTokenPairsAndFees: Record<V4PoolGroupingKey, PriorityQueue<V4SubgraphPool>> = {}
 
-  pools.forEach((pool: V4SubgraphPool) => {
+  const eligiblePools = pools.filter((pool) => passesHookLiquidityFloor(pool, chainId))
+  eligiblePools.forEach((pool: V4SubgraphPool) => {
     if (isHooksPoolRoutable(pool, chainId)) {
       const v4Pools =
         v4PoolsByTokenPairsAndFees[convertV4PoolToGroupingKey(pool)] ??
@@ -161,35 +227,7 @@ export function v4HooksPoolsFiltering(chainId: ChainId, pools: Array<V4SubgraphP
         additionalAllowedPool += 1
       }
 
-      let shouldNotAddV4Pool = false
-
-      const isZoraPool =
-        (pool.hooks.toLowerCase() === ZORA_CREATOR_HOOK_ON_BASE_v1 ||
-          pool.hooks.toLowerCase() === ZORA_CREATOR_HOOK_ON_BASE_v1_0_0_1 ||
-          pool.hooks.toLowerCase() === ZORA_CREATOR_HOOK_ON_BASE_v1_1_1 ||
-          pool.hooks.toLowerCase() === ZORA_CREATOR_HOOK_ON_BASE_v1_1_1_1 ||
-          pool.hooks.toLowerCase() === ZORA_CREATOR_HOOK_ON_BASE_v1_1_2 ||
-          pool.hooks.toLowerCase() === ZORA_CREATOR_HOOK_ON_BASE_v2_2 ||
-          pool.hooks.toLowerCase() === ZORA_CREATOR_HOOK_ON_BASE_v2_2_1 ||
-          pool.hooks.toLowerCase() === ZORA_POST_HOOK_ON_BASE_v1 ||
-          pool.hooks.toLowerCase() === ZORA_POST_HOOK_ON_BASE_v1_0_0_1 ||
-          pool.hooks.toLowerCase() === ZORA_POST_HOOK_ON_BASE_v1_0_0_2 ||
-          pool.hooks.toLowerCase() === ZORA_POST_HOOK_ON_BASE_v1_1_1 ||
-          pool.hooks.toLowerCase() === ZORA_POST_HOOK_ON_BASE_v1_1_1_1 ||
-          pool.hooks.toLowerCase() === ZORA_POST_HOOK_ON_BASE_v1_1_2 ||
-          pool.hooks.toLowerCase() === ZORA_POST_HOOK_ON_BASE_v2_2 ||
-          pool.hooks.toLowerCase() === ZORA_POST_HOOK_ON_BASE_v2_2_1 ||
-          pool.hooks.toLowerCase() === ZORA_POST_HOOK_ON_BASE_v2_3_0) &&
-        chainId === ChainId.BASE
-      if (isZoraPool) {
-        if (pool.tvlETH <= 0.001) {
-          shouldNotAddV4Pool = true
-        }
-      }
-
-      if (!shouldNotAddV4Pool) {
-        v4Pools.push(pool)
-      }
+      v4Pools.push(pool)
 
       if (v4Pools.size() > TOP_GROUPED_V4_POOLS + additionalAllowedPool) {
         v4Pools.dequeue()
@@ -208,7 +246,7 @@ export function v4HooksPoolsFiltering(chainId: ChainId, pools: Array<V4SubgraphP
   const topTvlPoolIds = new Set(topTvlPools.map((pool) => pool.id.toLowerCase()))
   const allowlistedHooksAddresses = new Set(HOOKS_ADDRESSES_ALLOWLIST[chainId].map((hook) => hook.toLowerCase()))
 
-  const allowlistedHooksPools = pools.filter((pool: V4SubgraphPool) => {
+  const allowlistedHooksPools = eligiblePools.filter((pool: V4SubgraphPool) => {
     return allowlistedHooksAddresses.has(pool.hooks.toLowerCase()) && !topTvlPoolIds.has(pool.id.toLowerCase())
   })
 
