@@ -1,7 +1,7 @@
 {
   "name": "@ring-protocol/smart-order-router",
-  "version": "0.7.0-unified.20261218",
-  "file": "ring-protocol-smart-order-router-0.7.0-unified.20261218.tgz",
-  "revision": "c683b6453306ccfda997cb4384d13427f3015f94",
-  "sha256": "a39126e73bba2f31200fbb865b4d573443bf849d2cedd4e5c570054914e503a1"
+  "version": "0.7.0-unified.20261219",
+  "file": "ring-protocol-smart-order-router-0.7.0-unified.20261219.tgz",
+  "revision": "8df7d13d82033a10bbbdfe456fbf4d8a7350643f",
+  "sha256": "10e75749bd086a784367c7234525afc57aab02805248cc2f241e4a937dc8fd46"
 }
