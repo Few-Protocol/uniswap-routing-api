@@ -348,10 +348,12 @@ describe('Quote slippage', () => {
     expect(error).toBeUndefined()
     const input = { slippageTolerance: value.slippageTolerance }
     const expected = new Percent(raw === '0' ? 0 : 29, 10_000)
-    expect(SwapOptionsFactory.createUniversalRouterOptions(UniversalRouterInputFactory.build(input))?.slippageTolerance)
-      .toEqual(expected)
-    expect(SwapOptionsFactory.createSwapRouter02Options(SwapRouter02InputFactory.build(input))?.slippageTolerance)
-      .toEqual(expected)
+    expect(
+      SwapOptionsFactory.createUniversalRouterOptions(UniversalRouterInputFactory.build(input))?.slippageTolerance
+    ).toEqual(expected)
+    expect(
+      SwapOptionsFactory.createSwapRouter02Options(SwapRouter02InputFactory.build(input))?.slippageTolerance
+    ).toEqual(expected)
   })
 
   it.each(['0.005', '0.291', '20.001'])('rejects %s%% without rounding', (slippageTolerance) => {

@@ -15,6 +15,8 @@ export function canQuote(chainId: ChainId, protocol: Protocol): boolean {
 // Keep indicative prices, but never give out unconfirmed execution data or
 // silently substitute a much worse price. Include mixed and cached legs.
 export function needsExecutionProof(chainId: ChainId, routes: { protocol: Protocol }[]): boolean {
-  return chainId === ChainId.MEGAETH_MAINNET &&
+  return (
+    chainId === ChainId.MEGAETH_MAINNET &&
     routes.some(({ protocol }) => protocol === Protocol.V3 || protocol === Protocol.MIXED)
+  )
 }

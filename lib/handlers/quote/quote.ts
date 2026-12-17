@@ -153,7 +153,10 @@ export class QuoteHandler extends APIGLambdaHandler<
         MetricLoggerUnit.Count
       )
 
-      log.error({ errorType: err instanceof Error ? err.name : typeof err }, `Quote 5XX Error on ${ID_TO_NETWORK_NAME(chainId)}`)
+      log.error(
+        { errorType: err instanceof Error ? err.name : typeof err },
+        `Quote 5XX Error on ${ID_TO_NETWORK_NAME(chainId)}`
+      )
 
       throw err
     } finally {
@@ -342,8 +345,11 @@ export class QuoteHandler extends APIGLambdaHandler<
     }
 
     const sender = params.event.headers?.['x-ring-settlement-sender']
-    if (sender !== undefined && (!/^0x[0-9a-f]{40}$/i.test(sender) ||
-        (simulateFromAddress && sender.toLowerCase() !== simulateFromAddress.toLowerCase()))) {
+    if (
+      sender !== undefined &&
+      (!/^0x[0-9a-f]{40}$/i.test(sender) ||
+        (simulateFromAddress && sender.toLowerCase() !== simulateFromAddress.toLowerCase()))
+    ) {
       return { statusCode: 400, errorCode: 'INVALID_SETTLEMENT_SENDER', detail: 'Invalid settlement sender' }
     }
     const routingConfig: AlphaRouterConfig = {
