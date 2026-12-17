@@ -4,11 +4,11 @@ The SOR compatibility release in [SOR #44](https://github.com/Few-Protocol/unisw
 
 Deploy these candidates to testring first. Production release is a separate decision after the acceptance checks below.
 
-| Service | Review | Base | Beta target |
-| --- | --- | --- | --- |
-| Routing | [PR #29](https://github.com/Few-Protocol/uniswap-routing-api/pull/29) | `ring_main` | `RoutingAPIStack`, AWS profile `tbbeta` |
-| Unified | [PR #42](https://github.com/Few-Protocol/unified-routing-api/pull/42) | `ring_main` | `UnifiedRoutingStack`, AWS profile `tbbeta` |
-| GraphQL | [PR #68](https://github.com/Few-Protocol/ring-api-graphql/pull/68) | `main` | Railway service `ring-api-beta`, domain `rw.testring.org` |
+| Service | Review                                                                | Base        | Beta target                                               |
+| ------- | --------------------------------------------------------------------- | ----------- | --------------------------------------------------------- |
+| Routing | [PR #29](https://github.com/Few-Protocol/uniswap-routing-api/pull/29) | `ring_main` | `RoutingAPIStack`, AWS profile `tbbeta`                   |
+| Unified | [PR #42](https://github.com/Few-Protocol/unified-routing-api/pull/42) | `ring_main` | `UnifiedRoutingStack`, AWS profile `tbbeta`               |
+| GraphQL | [PR #68](https://github.com/Few-Protocol/ring-api-graphql/pull/68)    | `main`      | Railway service `ring-api-beta`, domain `rw.testring.org` |
 
 ## Before deployment
 
@@ -16,10 +16,10 @@ Deploy these candidates to testring first. Production release is a separate deci
 2. Use each repository's documented Node/package-manager setup. Verify that the published SOR compatibility fix is pinned in all three manifests and lockfiles, then run the consumer builds and tests. Do not deploy while any candidate still pins `0.6.1`.
 3. Confirm both new RPCs respond with the expected chain IDs: Arc `5042`, Ink `57073`. Keep every existing RPC, API key and service variable unchanged. Add the following values only in the deployment environment:
 
-| Service | Arc | Ink |
-| --- | --- | --- |
-| Routing | `WEB3_RPC_5042` | `WEB3_RPC_57073` |
-| Unified | `RPC_5042` | `RPC_57073` |
+| Service | Arc                     | Ink                     |
+| ------- | ----------------------- | ----------------------- |
+| Routing | `WEB3_RPC_5042`         | `WEB3_RPC_57073`        |
+| Unified | `RPC_5042`              | `RPC_57073`             |
 | GraphQL | `JSON_RPC_PROVIDER_ARC` | `JSON_RPC_PROVIDER_INK` |
 
 GraphQL also retains its existing shared Alchemy-key fallback. An enabled network needs a working dedicated RPC or a working fallback. Configure both networks because both are enabled by these PRs.

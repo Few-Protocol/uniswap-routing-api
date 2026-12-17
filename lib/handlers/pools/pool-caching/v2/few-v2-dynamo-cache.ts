@@ -23,7 +23,9 @@ export class FewV2DynamoCache implements ICache<{ pair: FewPair; block?: number 
   // composite key as part of ROUTE-83, then we can leverage the batchGet Dynamo call
   // for both caching-pool-provider and token-properties-provider
   // Prior to completion of ROUTE-81 & ROUTE-84, this function is not being called anywhere.
-  async batchGet(keys: Set<string>): Promise<Record<string, { pair: FewPair; block?: number | undefined } | undefined>> {
+  async batchGet(
+    keys: Set<string>
+  ): Promise<Record<string, { pair: FewPair; block?: number | undefined } | undefined>> {
     const records: Record<string, { pair: FewPair; block?: number | undefined } | undefined> = {}
     const batchGetParams: BatchGetItemInput = {
       RequestItems: {
@@ -149,4 +151,3 @@ export class FewV2DynamoCache implements ICache<{ pair: FewPair; block?: number 
     }
   }
 }
-

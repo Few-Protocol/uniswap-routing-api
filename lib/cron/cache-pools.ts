@@ -41,9 +41,7 @@ const handler: ScheduledHandler = metricScope((metrics) => async (event: EventBr
   const chainId: ChainId = parseInt(process.env.chainId!)
   const protocol = process.env.protocol! as Protocol
   // Don't retry for V2 as it will timeout and throw 500
-  const providerPrimary = chainProtocols.find(
-    (element) => element.protocol == protocol && element.chainId == chainId
-  )!
+  const providerPrimary = chainProtocols.find((element) => element.protocol == protocol && element.chainId == chainId)!
   const provider = providerPrimary.provider
   const providerFallback = providerPrimary.providerFallback
   //
@@ -465,7 +463,10 @@ const handler: ScheduledHandler = metricScope((metrics) => async (event: EventBr
 
   if (!pools || pools.length == 0) {
     if (providerFallback) {
-      log.info(`No FEWV2 pools found from the subgraph for ${chainId.toString()}. `, "Trying fallback provider for FewV2")
+      log.info(
+        `No FEWV2 pools found from the subgraph for ${chainId.toString()}. `,
+        'Trying fallback provider for FewV2'
+      )
       pools = await providerFallback.getPools()
     }
     if (!pools || pools.length == 0) {

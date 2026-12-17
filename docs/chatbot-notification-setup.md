@@ -108,10 +108,10 @@ def lambda_handler(event, context):
         sns_message = event['Records'][0]['Sns']
         subject = sns_message.get('Subject', 'AWS Alert')
         message = sns_message.get('Message', '')
-        
+
         # 格式化消息
         telegram_message = f"🚨 *{subject}*\n\n{message}"
-        
+
         # 发送到 Telegram
         url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
         data = {
@@ -119,10 +119,10 @@ def lambda_handler(event, context):
             'text': telegram_message,
             'parse_mode': 'Markdown'
         }
-        
+
         req = urllib.request.Request(url, data=urllib.parse.urlencode(data).encode())
         response = urllib.request.urlopen(req)
-        
+
         return {
             'statusCode': 200,
             'body': json.dumps('Message sent to Telegram')
@@ -135,58 +135,59 @@ def lambda_handler(event, context):
 **Node.js 版本代码：**
 
 ```javascript
-const https = require('https');
+const https = require('https')
 
 exports.handler = async (event) => {
-    const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
-    const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID;
-    
-    try {
-        const snsMessage = event.Records[0].Sns;
-        const subject = snsMessage.Subject || 'AWS Alert';
-        const message = snsMessage.Message || '';
-        
-        const telegramMessage = `🚨 *${subject}*\n\n${message}`;
-        
-        const url = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`;
-        const data = JSON.stringify({
-            chat_id: TELEGRAM_CHAT_ID,
-            text: telegramMessage,
-            parse_mode: 'Markdown'
-        });
-        
-        await new Promise((resolve, reject) => {
-            const options = {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Content-Length': data.length
-                }
-            };
-            
-            const req = https.request(url, options, (res) => {
-                let responseData = '';
-                res.on('data', (chunk) => responseData += chunk);
-                res.on('end', () => resolve(responseData));
-            });
-            
-            req.on('error', reject);
-            req.write(data);
-            req.end();
-        });
-        
-        return {
-            statusCode: 200,
-            body: JSON.stringify('Message sent to Telegram')
-        };
-    } catch (error) {
-        console.error('Error:', error);
-        throw error;
+  const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN
+  const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID
+
+  try {
+    const snsMessage = event.Records[0].Sns
+    const subject = snsMessage.Subject || 'AWS Alert'
+    const message = snsMessage.Message || ''
+
+    const telegramMessage = `🚨 *${subject}*\n\n${message}`
+
+    const url = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`
+    const data = JSON.stringify({
+      chat_id: TELEGRAM_CHAT_ID,
+      text: telegramMessage,
+      parse_mode: 'Markdown',
+    })
+
+    await new Promise((resolve, reject) => {
+      const options = {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': data.length,
+        },
+      }
+
+      const req = https.request(url, options, (res) => {
+        let responseData = ''
+        res.on('data', (chunk) => (responseData += chunk))
+        res.on('end', () => resolve(responseData))
+      })
+
+      req.on('error', reject)
+      req.write(data)
+      req.end()
+    })
+
+    return {
+      statusCode: 200,
+      body: JSON.stringify('Message sent to Telegram'),
     }
-};
+  } catch (error) {
+    console.error('Error:', error)
+    throw error
+  }
+}
 ```
 
 7. 在 Lambda 函数配置中，添加环境变量：
+
    - `TELEGRAM_BOT_TOKEN`: 步骤 1 获取的 Token
    - `TELEGRAM_CHAT_ID`: 步骤 1 获取的 Chat ID
 
@@ -251,5 +252,6 @@ CHATBOT_SNS_ARN=arn:aws:sns:us-east-1:513278913266:SlackChatbotTopic
 ### 查看告警配置
 
 在代码中，告警配置在以下文件中：
+
 - `bin/stacks/routing-lambda-stack.ts` - Lambda 错误率和节流告警
 - `bin/stacks/routing-api-stack.ts` - API 错误率和延迟告警

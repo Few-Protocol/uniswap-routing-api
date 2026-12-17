@@ -7,14 +7,17 @@ Cache Route 是 Uniswap Routing API 中的一个性能优化机制，用于缓�
 ## 核心组件
 
 ### 1. DynamoRouteCachingProvider
+
 位置: `lib/handlers/router-entities/route-caching/dynamo-route-caching-provider.ts`
 
 这是实现 `IRouteCachingProvider` 接口的类，负责：
+
 - 从 DynamoDB 读取缓存的 routes
 - 将新的 routes 写入 DynamoDB
 - 管理缓存的生命周期和过期策略
 
 ### 2. Intent 配置
+
 位置: `lib/handlers/shared.ts`
 
 不同的 intent 有不同的 cache route 行为：
@@ -22,22 +25,22 @@ Cache Route 是 Uniswap Routing API 中的一个性能优化机制，用于缓�
 ```typescript
 INTENT_SPECIFIC_CONFIG = {
   caching: {
-    useCachedRoutes: false,        // 创建缓存时不使用缓存
+    useCachedRoutes: false, // 创建缓存时不使用缓存
     optimisticCachedRoutes: false, // 不使用乐观缓存（避免无限循环）
-    overwriteCacheMode: CacheMode.Darkmode
+    overwriteCacheMode: CacheMode.Darkmode,
   },
   quote: {
-    useCachedRoutes: false,        // ⚠️ 注意：quote intent 不使用缓存
-    optimisticCachedRoutes: true    // 但使用乐观缓存
+    useCachedRoutes: false, // ⚠️ 注意：quote intent 不使用缓存
+    optimisticCachedRoutes: true, // 但使用乐观缓存
   },
   swap: {
-    useCachedRoutes: true,         // swap intent 使用缓存
-    optimisticCachedRoutes: false   // 但不使用乐观缓存
+    useCachedRoutes: true, // swap intent 使用缓存
+    optimisticCachedRoutes: false, // 但不使用乐观缓存
   },
   pricing: {
     useCachedRoutes: true,
-    optimisticCachedRoutes: true
-  }
+    optimisticCachedRoutes: true,
+  },
 }
 ```
 
@@ -48,24 +51,25 @@ INTENT_SPECIFIC_CONFIG = {
 ### 1. 读取缓存 (Get Cached Route)
 
 #### 在 Smart-Order-Router 中
+
 位置: `node_modules/@uniswap/smart-order-router/build/main/routers/alpha-router/alpha-router.js`
 
 AlphaRouter 的 `route` 方法中：
 
 ```javascript
 // 1. 检查是否应该使用缓存
-if (routingConfig.useCachedRoutes && 
-    cacheMode !== CacheMode.Darkmode && 
+if (routingConfig.useCachedRoutes &&
+    cacheMode !== CacheMode.Darkmode &&
     isAllowedToEnterCachedRoutes) {
-  
+
   // 2. 调用 routeCachingProvider 获取缓存
   cachedRoutes = await this.routeCachingProvider?.getCachedRoute(
-    this.chainId, 
-    amount, 
-    quoteCurrency, 
-    tradeType, 
-    protocols, 
-    await blockNumber, 
+    this.chainId,
+    amount,
+    quoteCurrency,
+    tradeType,
+    protocols,
+    await blockNumber,
     routingConfig.optimisticCachedRoutes
   )
 }
@@ -87,7 +91,7 @@ if (cachedRoutes) {
    - 按 `protocolsInvolved` 过滤（对于 MIXED routes）
    - 按 `blockNumber` 降序排序
    - 取前 8 条 (`ROUTES_TO_TAKE_FROM_ROUTES_DB`)
-4. **解析和合并**: 
+4. **解析和合并**:
    - 将多条记录解析为 `CachedRoutes` 对象
    - 去重（基于 routeId）
    - 合并为单个 `CachedRoutes` 对象
@@ -113,7 +117,7 @@ if (routingConfig.writeToCachedRoutes && routesToCache) {
 
 1. **拆分 routes**: 将 `CachedRoutes` 中的每个 route 拆分为单独的记录
 2. **序列化**: 使用 `CachedRoutesMarshaller` 序列化
-3. **存储到 DynamoDB**: 
+3. **存储到 DynamoDB**:
    - Partition Key: `pairTradeTypeChainId`
    - Sort Key: `routeId`
    - TTL: 24 小时
@@ -130,7 +134,7 @@ private async maybeSendCachingQuoteForRoutesDb(...) {
     KeyConditionExpression: '#pk = :pk AND #amount BETWEEN :amount AND :amount_ratio',
     // 使用黄金比例 (514229/317811) 来匹配相近的金额
   })
-  
+
   // 2. 如果没有最近的请求，发送异步 Lambda 调用
   if (shouldSendCachingRequest) {
     this.sendAsyncCachingRequest(...)  // 调用 caching lambda
@@ -140,6 +144,7 @@ private async maybeSendCachingQuoteForRoutesDb(...) {
 ```
 
 **缓存请求标志表** (`routesCachingRequestFlagTableName`):
+
 - 用于防止重复的缓存请求
 - TTL: 2 分钟
 - 使用金额范围匹配（黄金比例）来判断是否已有请求
@@ -147,9 +152,11 @@ private async maybeSendCachingQuoteForRoutesDb(...) {
 ## 关键参数和配置
 
 ### Blocks to Live
+
 位置: `lib/util/defaultBlocksToLiveRoutesDB.ts`
 
 不同链有不同的 blocks-to-live 配置：
+
 - Mainnet: 5 blocks (~1 分钟)
 - Optimism: 30 blocks (~1 分钟)
 - Arbitrum: 240 blocks (~1 分钟)
@@ -157,7 +164,8 @@ private async maybeSendCachingQuoteForRoutesDb(...) {
 
 ### 缓存策略
 
-1. **Optimistic Cached Routes**: 
+1. **Optimistic Cached Routes**:
+
    - `true`: 允许使用稍微过期的缓存（在当前 block 之前几个 blocks）
    - `false`: 只使用完全不过期的缓存
 
@@ -171,6 +179,7 @@ private async maybeSendCachingQuoteForRoutesDb(...) {
 ### 问题 1: Quote Intent 不使用缓存
 
 在 `INTENT_SPECIFIC_CONFIG` 中：
+
 ```typescript
 quote: {
   useCachedRoutes: false,  // ⚠️ 这里设置为 false
@@ -179,6 +188,7 @@ quote: {
 ```
 
 这意味着：
+
 - 正常的 quote 请求 (`intent=quote`) **不会使用缓存**
 - 只有 `intent=swap` 或 `intent=pricing` 才会使用缓存
 - 这可能导致 quote 请求总是重新计算路由，性能较差
@@ -186,11 +196,13 @@ quote: {
 ### 问题 2: 缓存过期检查
 
 在 `parseCachedRoutes` 中：
+
 ```typescript
 const notExpiredCachedRoute = cachedRoutes.notExpired(currentBlockNumber, optimistic)
 ```
 
 但是 `filterExpiredCachedRoutes` 被覆盖为：
+
 ```typescript
 protected override filterExpiredCachedRoutes(...) {
   return cachedRoutes  // 不进行过滤，总是返回
@@ -202,6 +214,7 @@ protected override filterExpiredCachedRoutes(...) {
 ### 问题 3: 缓存更新机制
 
 异步缓存更新依赖于：
+
 1. `optimisticCachedRoutes=true` 才会触发
 2. 需要检查 `routesCachingRequestFlagTableName` 避免重复
 3. 使用 Lambda 异步调用，可能失败或延迟
@@ -222,4 +235,3 @@ protected override filterExpiredCachedRoutes(...) {
 - `lib/handlers/quote/quote.ts` - Quote handler
 - `lib/util/defaultBlocksToLiveRoutesDB.ts` - Blocks to live 配置
 - `lib/handlers/router-entities/route-caching/model/` - 数据模型
-

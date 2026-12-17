@@ -3,7 +3,10 @@ import { metric } from '@ring-protocol/smart-order-router/build/main/util/metric
 import { ProviderConfig } from '@ring-protocol/smart-order-router/build/main/providers/provider'
 import { TrafficSwitcherITokenFeeFetcher } from '../../../../lib/util/traffic-switch/traffic-switcher-i-token-fee-fetcher'
 import { GraphQLTokenFeeFetcher } from '../../../../lib/graphql/graphql-token-fee-fetcher'
-import { OnChainTokenFeeFetcher, TokenFeeMap } from '@ring-protocol/smart-order-router/build/main/providers/token-fee-fetcher'
+import {
+  OnChainTokenFeeFetcher,
+  TokenFeeMap,
+} from '@ring-protocol/smart-order-router/build/main/providers/token-fee-fetcher'
 import { BigNumber } from 'ethers'
 import { expect } from 'chai'
 import { MetricLoggerUnit } from '@ring-protocol/smart-order-router'

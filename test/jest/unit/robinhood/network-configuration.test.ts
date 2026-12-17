@@ -20,19 +20,28 @@ describe('network configuration', () => {
   ])('uses the existing %s static provider without a Robinhood indexer', async (protocol, Provider) => {
     const injector = new QuoteHandlerInjector('network-configuration-test')
     const provider = await (injector as any).instantiateSubgraphProvider(
-      ChainId.ROBINHOOD, protocol, undefined, undefined, undefined
+      ChainId.ROBINHOOD,
+      protocol,
+      undefined,
+      undefined,
+      undefined
     )
     expect(provider).toBeInstanceOf(Provider)
   })
 
   test.each([ChainId.BNB, ChainId.HYPER_MAINNET, ChainId.ROBINHOOD])(
-    'uses the existing FewV2 cache provider on chain %s', async chainId => {
+    'uses the existing FewV2 cache provider on chain %s',
+    async (chainId) => {
       const cached = new RingV2AWSSubgraphProvider(chainId, 'test-bucket', 'test-key')
       const eagerBuild = jest.spyOn(RingV2AWSSubgraphProvider, 'EagerBuild').mockResolvedValue(cached)
       try {
         const injector = new QuoteHandlerInjector('network-configuration-test')
         const provider = await (injector as any).instantiateSubgraphProvider(
-          chainId, Protocol.FEWV2, 'test-bucket', 'test-key', undefined
+          chainId,
+          Protocol.FEWV2,
+          'test-bucket',
+          'test-key',
+          undefined
         )
         expect(provider).toBe(cached)
         expect(eagerBuild).toHaveBeenCalledWith('test-bucket', 'test-key', chainId)
@@ -43,7 +52,9 @@ describe('network configuration', () => {
   )
 
   test('keeps the Robinhood FewV2 index empty until its indexer is deployed', async () => {
-    const source = chainProtocols.find(config => config.chainId === ChainId.ROBINHOOD && config.protocol === Protocol.FEWV2)
+    const source = chainProtocols.find(
+      (config) => config.chainId === ChainId.ROBINHOOD && config.protocol === Protocol.FEWV2
+    )
     expect(source).toBeDefined()
     expect(await source!.provider.getPools()).toEqual([])
   })
@@ -74,17 +85,25 @@ describe('network configuration', () => {
   })
 
   test.each([ChainId.BNB, ChainId.HYPER_MAINNET, ChainId.ROBINHOOD])(
-    'retains ordinary V4 pools and filters unapproved swap hooks on chain %s', chainId => {
+    'retains ordinary V4 pools and filters unapproved swap hooks on chain %s',
+    (chainId) => {
       const pool: V4SubgraphPool = {
-        id: 'ordinary-pool', feeTier: '500', tickSpacing: '10',
-        hooks: '0x0000000000000000000000000000000000000000', liquidity: '1000',
+        id: 'ordinary-pool',
+        feeTier: '500',
+        tickSpacing: '10',
+        hooks: '0x0000000000000000000000000000000000000000',
+        liquidity: '1000',
         token0: { symbol: 'ETH', name: 'Ether', id: '0x0000000000000000000000000000000000000000', decimals: '18' },
         token1: { symbol: 'USD', name: 'Dollar', id: '0x0000000000000000000000000000000000000010', decimals: '6' },
-        tvlETH: 1, tvlUSD: 2000,
+        tvlETH: 1,
+        tvlUSD: 2000,
       }
       const swapHook = { ...pool, id: 'unapproved-hook-pool', hooks: '0x0000000000000000000000000000000000000080' }
       const higherLiquidityPools = Array.from({ length: 11 }, (_, index) => ({
-        ...pool, id: `higher-liquidity-${index}`, tickSpacing: String(index + 20), tvlETH: index + 2,
+        ...pool,
+        id: `higher-liquidity-${index}`,
+        tickSpacing: String(index + 20),
+        tvlETH: index + 2,
       }))
       const filtered = v4HooksPoolsFiltering(chainId, [pool, ...higherLiquidityPools, swapHook])
       // The zero-hook allowlist preserves ordinary pools even outside the top-TVL group.
