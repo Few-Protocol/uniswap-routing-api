@@ -1,56 +1,56 @@
 {
   "status": "local-candidate",
-  "revision": "2bacc4bf7fa6e4feada28b574424166b06ddae38",
+  "revision": "f8bc9de4f5386a8a02c3dbf671e9c5fc1fe963b9",
   "officialRevision": "6ce51181143c09e789faa31df6950ea2f1455b5f",
   "dirty_source": false,
   "packages": [
     {
       "name": "@ring-protocol/sdk-core",
-      "version": "0.3.1-unified.20261216.4",
-      "file": "ring-protocol-sdk-core-0.3.1-unified.20261216.4.tgz",
-      "sha256": "59c80e7f1ee485c10772fdd695dfdb22eabd9fb0e4ba35bfb0b0a745960790c5"
+      "version": "0.3.1-unified.20261216.5",
+      "file": "ring-protocol-sdk-core-0.3.1-unified.20261216.5.tgz",
+      "sha256": "214de19aaa6d4f7f3dd054d05002473bebb33558c932146e0e01d0b6f21c55af"
     },
     {
       "name": "@ring-protocol/few-v2-sdk",
-      "version": "0.2.1-unified.20261216.4",
-      "file": "ring-protocol-few-v2-sdk-0.2.1-unified.20261216.4.tgz",
-      "sha256": "24ef22cb0676f3f000ff483f136a898b37206bcdef3a2d2cacaf8baddb9b09ca"
+      "version": "0.2.1-unified.20261216.5",
+      "file": "ring-protocol-few-v2-sdk-0.2.1-unified.20261216.5.tgz",
+      "sha256": "6f59d87a6c11996b5b0ae9da8378f036c92c95d2bba39d4f27367e317b2e80e9"
     },
     {
       "name": "@ring-protocol/v2-sdk",
-      "version": "0.2.1-unified.20261216.4",
-      "file": "ring-protocol-v2-sdk-0.2.1-unified.20261216.4.tgz",
-      "sha256": "ef45b5ec4c06f2bd07d33e7620266690a78defa0b88d1a31d2f1e1937900986a"
+      "version": "0.2.1-unified.20261216.5",
+      "file": "ring-protocol-v2-sdk-0.2.1-unified.20261216.5.tgz",
+      "sha256": "192d73342623561860c2357b2f8fe61ebf7da8744c87da15875acaf12082e197"
     },
     {
       "name": "@ring-protocol/v3-sdk",
-      "version": "0.2.1-unified.20261216.4",
-      "file": "ring-protocol-v3-sdk-0.2.1-unified.20261216.4.tgz",
-      "sha256": "dbccd28ca8c1e4488e75fe4d68477ee80978d36fa4d7f6a02c253952786f93c3"
+      "version": "0.2.1-unified.20261216.5",
+      "file": "ring-protocol-v3-sdk-0.2.1-unified.20261216.5.tgz",
+      "sha256": "7588a4ef5bc04f56ca810684eb90c8bfec8b773e5fd36887596bd9d19500d422"
     },
     {
       "name": "@ring-protocol/v4-sdk",
-      "version": "0.2.1-unified.20261216.4",
-      "file": "ring-protocol-v4-sdk-0.2.1-unified.20261216.4.tgz",
-      "sha256": "5cb0fc0d57b57adae88d76d7a0c71473f915c42deb665f48cdfb1231989b04c6"
+      "version": "0.2.1-unified.20261216.5",
+      "file": "ring-protocol-v4-sdk-0.2.1-unified.20261216.5.tgz",
+      "sha256": "36eeb3b566b660d0c9a570433aa3b381bcce7f8d7c5930981447faccb6b0c03b"
     },
     {
       "name": "@ring-protocol/router-sdk",
-      "version": "0.2.1-unified.20261216.4",
-      "file": "ring-protocol-router-sdk-0.2.1-unified.20261216.4.tgz",
-      "sha256": "f51c09980015c64df505cc08e5c7e58f7eb61a79e898702197707d7f9e982791"
+      "version": "0.2.1-unified.20261216.5",
+      "file": "ring-protocol-router-sdk-0.2.1-unified.20261216.5.tgz",
+      "sha256": "bfe05009aebad540a931445c25afda4e03bc85c96a1c34c6d63dc9890bc42493"
     },
     {
       "name": "@ring-protocol/permit2-sdk",
-      "version": "0.1.6-unified.20261216.4",
-      "file": "ring-protocol-permit2-sdk-0.1.6-unified.20261216.4.tgz",
-      "sha256": "bef5567fe184e4aca98a1044c916da2f07314def61f2a781fd2172b2ecca3861"
+      "version": "0.1.6-unified.20261216.5",
+      "file": "ring-protocol-permit2-sdk-0.1.6-unified.20261216.5.tgz",
+      "sha256": "45ba4594972ecf5d5ac0792ad07f2a5d986eb32dc6d98f29be82abcc47d9489c"
     },
     {
       "name": "@ring-protocol/universal-router-sdk",
-      "version": "0.3.1-unified.20261216.4",
-      "file": "ring-protocol-universal-router-sdk-0.3.1-unified.20261216.4.tgz",
-      "sha256": "f6c6468a9148dc70f6d86c13fe7a91d623f4872003e3553b311f839640a8a464"
+      "version": "0.3.1-unified.20261216.5",
+      "file": "ring-protocol-universal-router-sdk-0.3.1-unified.20261216.5.tgz",
+      "sha256": "f9679877b1ab44d9e44c08ace2adcc15ab4a4353c8a7a9bb2caf04c2fa9b01e7"
     }
   ]
 }
