@@ -7,6 +7,8 @@ import { Trade as RouterTrade } from '@ring-protocol/router-sdk'
 import { CommandType, ROUTER_AS_RECIPIENT, SwapRouter } from '@ring-protocol/universal-router-sdk'
 
 const CHAIN_ID = 4663
+const WETH = new Token(CHAIN_ID, '0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73', 18, 'WETH')
+const USDG = new Token(CHAIN_ID, '0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168', 6, 'USDG')
 const FW_WETH = new Token(CHAIN_ID, '0xDD4eaAccA3b077c01e8eF45207fc48Fd1B54C735', 18, 'fwWETH')
 const FW_USDG = new Token(CHAIN_ID, '0x9e47A5F5D4028b3406c04bB16138712Ec035cB17', 6, 'fwUSDG')
 const RECIPIENT = '0x0000000000000000000000000000000000000022'
@@ -56,19 +58,19 @@ describe('Few V2 exact-out wrap budget', () => {
       CurrencyAmount.fromRawAmount(FW_WETH, '1000000000000000000000'),
       CurrencyAmount.fromRawAmount(FW_USDG, '1000000000000')
     )
-    const route = new FewRoute([pair], FW_USDG, FW_WETH)
+    const route = new FewRoute([pair], USDG, WETH)
     const trade = new RouterTrade({
       fewV2Routes: [
         {
           fewRouteV2: route,
-          inputAmount: CurrencyAmount.fromRawAmount(FW_USDG, '903521294'),
-          outputAmount: CurrencyAmount.fromRawAmount(FW_WETH, '900000000000000000'),
+          inputAmount: CurrencyAmount.fromRawAmount(USDG, '903521294'),
+          outputAmount: CurrencyAmount.fromRawAmount(WETH, '900000000000000000'),
         },
       ],
       tradeType: TradeType.EXACT_OUTPUT,
     })
     const { decoded, ids } = decodeExactOutTrade(trade)
-    expectWrapMatchesSwap(decoded, ids, CommandType.FEW_V2_SWAP_EXACT_OUT, FW_USDG)
+    expectWrapMatchesSwap(decoded, ids, CommandType.FEW_V2_SWAP_EXACT_OUT, USDG)
   })
 
   it('uses the maximum input budget for few-form V2 exact-out swaps from the original quote', () => {
