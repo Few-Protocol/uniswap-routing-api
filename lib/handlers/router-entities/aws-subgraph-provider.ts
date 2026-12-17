@@ -9,7 +9,7 @@ import {
   V2SubgraphPool,
   V3SubgraphPool,
   V4SubgraphPool,
-  RingV2SubgraphPool
+  RingV2SubgraphPool,
 } from '@ring-protocol/smart-order-router'
 import { S3 } from 'aws-sdk'
 import { ChainId } from '@ring-protocol/sdk-core'
@@ -84,10 +84,7 @@ export const cachePoolsFromS3 = async <TSubgraphPool>(
   } catch (err) {
     // Check if it's a NoSuchKey error (file doesn't exist) vs other errors
     const isNoSuchKey =
-      err &&
-      typeof err === 'object' &&
-      'code' in err &&
-      (err as { code?: string }).code === 'NoSuchKey'
+      err && typeof err === 'object' && 'code' in err && (err as { code?: string }).code === 'NoSuchKey'
 
     if (isNoSuchKey) {
       log.info(
@@ -168,12 +165,19 @@ export class V2AWSSubgraphProvider extends AWSSubgraphProvider<V2SubgraphPool> i
   }
 }
 
-export class RingV2AWSSubgraphProvider extends AWSSubgraphProvider<RingV2SubgraphPool> implements IRingV2SubgraphProvider {
+export class RingV2AWSSubgraphProvider
+  extends AWSSubgraphProvider<RingV2SubgraphPool>
+  implements IRingV2SubgraphProvider
+{
   constructor(chainId: ChainId, bucket: string, key: string) {
     super(chainId, Protocol.FEWV2, bucket, key)
   }
 
-  public static async EagerBuild(bucket: string, baseKey: string, chainId: ChainId): Promise<RingV2AWSSubgraphProvider> {
+  public static async EagerBuild(
+    bucket: string,
+    baseKey: string,
+    chainId: ChainId
+  ): Promise<RingV2AWSSubgraphProvider> {
     await cachePoolsFromS3<RingV2SubgraphPool>(s3, bucket, baseKey, chainId, Protocol.FEWV2)
 
     return new RingV2AWSSubgraphProvider(chainId, bucket, baseKey)

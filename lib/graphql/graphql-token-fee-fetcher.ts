@@ -9,6 +9,16 @@ import { metric } from '@ring-protocol/smart-order-router/build/main/util/metric
 import { log, MetricLoggerUnit } from '@ring-protocol/smart-order-router'
 import { TokenFeeUtils } from './token-fee-utils'
 
+// A partial source can still identify a tax. A zero from a different
+// pool or block must never erase that evidence.
+function higherFee(first?: BigNumber, second?: BigNumber): BigNumber | undefined {
+  return first && second ? (first.gt(second) ? first : second) : first ?? second
+}
+
+function conflictingFees(first?: BigNumber, second?: BigNumber): boolean {
+  return !!first && !!second && !first.eq(second)
+}
+
 /* Implementation of the ITokenFeeFetcher interface to give access to Uniswap GraphQL API token fee data.
  * This fetcher is used to get token fees from GraphQL API and fallback to OnChainTokenFeeFetcher if GraphQL API fails
  * or not all addresses could be fetched.
@@ -33,7 +43,7 @@ export class GraphQLTokenFeeFetcher implements ITokenFeeFetcher {
 
   async fetchFees(addresses: string[], providerConfig?: ProviderConfig): Promise<TokenFeeMap> {
     const totalFetchStartTime = Date.now()
-    let tokenFeeMap: TokenFeeMap = {}
+    const tokenFeeMap: TokenFeeMap = {}
 
     // Use GraphQL only for tokens that are not dynamic FOT. For dynamic FOT, use fallback (on chain) as we need latest data.
     const addressesToFetchFeesWithGraphQL = addresses.filter((address) => !TokenFeeUtils.isDynamicFOT(address))
@@ -44,39 +54,44 @@ export class GraphQLTokenFeeFetcher implements ITokenFeeFetcher {
           addressesToFetchFeesWithGraphQL
         )
         tokenFeeResponse.tokens.forEach((token) => {
-          if (token.feeData?.buyFeeBps || token.feeData?.sellFeeBps) {
-            const buyFeeBps = token.feeData.buyFeeBps ? BigNumber.from(token.feeData.buyFeeBps) : undefined
-            const sellFeeBps = token.feeData.sellFeeBps ? BigNumber.from(token.feeData.sellFeeBps) : undefined
-            const feeTakenOnTransfer = token.feeData.feeTakenOnTransfer
-            const externalTransferFailed = token.feeData.externalTransferFailed
-            const sellReverted = token.feeData.sellReverted
-            tokenFeeMap[token.address] = {
+          const fee = token.feeData
+          if (!fee) return
+          const feeTakenOnTransfer = fee.feeTakenOnTransfer ?? undefined
+          const externalTransferFailed = fee.externalTransferFailed ?? undefined
+          const sellReverted = fee.sellReverted ?? undefined
+          const buyFeeBps = fee.buyFeeBps == null || fee.buyFeeBps === '' ? undefined : BigNumber.from(fee.buyFeeBps)
+          const sellFeeBps =
+            fee.sellFeeBps == null || fee.sellFeeBps === '' ? undefined : BigNumber.from(fee.sellFeeBps)
+          // Missing rates carry no evidence of zero tax. Keep explicit failures
+          // even if the legacy service reports no positive fee.
+          if (!buyFeeBps && !sellFeeBps && !feeTakenOnTransfer && !externalTransferFailed && !sellReverted) return
+          const requested = addressesToFetchFeesWithGraphQL.find((a) => a.toLowerCase() === token.address.toLowerCase())
+          if (requested) {
+            tokenFeeMap[requested] = {
+              incomplete: !buyFeeBps || !sellFeeBps,
               buyFeeBps,
               sellFeeBps,
               feeTakenOnTransfer,
               externalTransferFailed,
               sellReverted,
             }
-          } else {
-            tokenFeeMap[token.address] = {
-              buyFeeBps: undefined,
-              sellFeeBps: undefined,
-              feeTakenOnTransfer: false,
-              externalTransferFailed: false,
-              sellReverted: false,
-            }
           }
         })
         metric.putMetric('GraphQLTokenFeeFetcherFetchFeesSuccess', 1, MetricLoggerUnit.Count)
       }
-    } catch (err) {
-      log.error({ err }, `Error calling GraphQLTokenFeeFetcher for tokens: ${addressesToFetchFeesWithGraphQL}`)
+    } catch {
+      log.error(
+        { chainId: this.chainId },
+        `Error calling GraphQLTokenFeeFetcher for tokens: ${addressesToFetchFeesWithGraphQL}`
+      )
 
       metric.putMetric('GraphQLTokenFeeFetcherFetchFeesFailure', 1, MetricLoggerUnit.Count)
     }
 
     // If we couldn't fetch all addresses from GraphQL then use fallback on chain fetcher for the rest.
-    const addressesToFetchFeesWithFallbackFetcher = addresses.filter((address) => !tokenFeeMap[address])
+    const addressesToFetchFeesWithFallbackFetcher = addresses.filter(
+      (address) => !tokenFeeMap[address] || tokenFeeMap[address]?.incomplete
+    )
     if (addressesToFetchFeesWithFallbackFetcher.length > 0) {
       metric.putMetric('GraphQLTokenFeeFetcherOnChainCallbackRequest', 1, MetricLoggerUnit.Count)
       try {
@@ -84,15 +99,29 @@ export class GraphQLTokenFeeFetcher implements ITokenFeeFetcher {
           addressesToFetchFeesWithFallbackFetcher,
           providerConfig
         )
-        tokenFeeMap = {
-          ...tokenFeeMap,
-          ...tokenFeeMapFromFallback,
+        for (const address of addressesToFetchFeesWithFallbackFetcher) {
+          const previous = tokenFeeMap[address]
+          const probe = tokenFeeMapFromFallback[address]
+          if (!probe) continue
+          tokenFeeMap[address] = previous
+            ? {
+                ...probe,
+                buyFeeBps: higherFee(previous.buyFeeBps, probe.buyFeeBps),
+                sellFeeBps: higherFee(previous.sellFeeBps, probe.sellFeeBps),
+                feeTakenOnTransfer: previous.feeTakenOnTransfer || probe.feeTakenOnTransfer,
+                externalTransferFailed: previous.externalTransferFailed || probe.externalTransferFailed,
+                sellReverted: previous.sellReverted || probe.sellReverted,
+                incomplete:
+                  !!probe.incomplete ||
+                  !probe.buyFeeBps ||
+                  !probe.sellFeeBps ||
+                  conflictingFees(previous.buyFeeBps, probe.buyFeeBps) ||
+                  conflictingFees(previous.sellFeeBps, probe.sellFeeBps),
+              }
+            : probe
         }
-      } catch (err) {
-        log.error(
-          { err },
-          `Error fetching fees for tokens ${addressesToFetchFeesWithFallbackFetcher} using onChain fallback`
-        )
+      } catch {
+        log.error({ chainId: this.chainId }, 'On-chain token fee fallback failed')
       }
     }
 

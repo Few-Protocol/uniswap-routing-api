@@ -21,7 +21,8 @@ describe('CurrencyLookup', () => {
   })
 
   it.each(['USDC', '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee'])(
-    'Rejects unsupported native input %s before token lookup', async (symbol) => {
+    'Rejects unsupported native input %s before token lookup',
+    async (symbol) => {
       const lookup = new CurrencyLookup({} as any, {} as any, { debug: jest.fn() } as any)
       expect(await lookup.searchForToken(symbol, ChainId.ARC)).toBeUndefined()
     }
@@ -29,9 +30,7 @@ describe('CurrencyLookup', () => {
 
   it('Still resolves the six-decimal ERC-20 representation on a chain without wrapped native', async () => {
     const usdc = new Token(ChainId.ARC, '0x3600000000000000000000000000000000000000', 6, 'USDC')
-    const lookup = new CurrencyLookup(
-      { getTokenByAddress: () => usdc } as any, {} as any, { debug: jest.fn() } as any
-    )
+    const lookup = new CurrencyLookup({ getTokenByAddress: () => usdc } as any, {} as any, { debug: jest.fn() } as any)
     expect(await lookup.searchForToken(usdc.address, ChainId.ARC)).toBe(usdc)
   })
 

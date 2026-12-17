@@ -3,9 +3,7 @@
     "target": "ES2018",
     "module": "esnext",
     "moduleResolution": "node",
-    "lib": [
-      "es2018"
-    ],
+    "lib": ["es2018"],
     "declaration": true,
     "esModuleInterop": true,
     "resolveJsonModule": true,
@@ -24,15 +22,9 @@
     "strictPropertyInitialization": false,
     "outDir": "./dist",
     "allowJs": true,
-    "typeRoots": [
-      "./node_modules/@types"
-    ],
+    "typeRoots": ["./node_modules/@types"],
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true
   },
-  "exclude": [
-    "cdk.out",
-    "./dist/**/*",
-    "./test/**/*"
-  ]
+  "exclude": ["cdk.out", "./dist/**/*", "./test/**/*"]
 }

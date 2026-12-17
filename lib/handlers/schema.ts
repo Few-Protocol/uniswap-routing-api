@@ -84,6 +84,20 @@ export const QuoteResponseSchemaJoi = Joi.object().keys({
   quoteGasAndPortionAdjustedDecimals: Joi.string().optional(),
   gasUseEstimate: Joi.string().required(),
   gasUseEstimateUSD: Joi.string().required(),
+  tokenFeeDiagnostics: Joi.object()
+    .pattern(
+      /^0x[a-f0-9]{40}$/,
+      Joi.object({
+        status: Joi.string().valid('measured', 'no-pair', 'unsupported', 'rpc-error', 'skipped', 'unknown').required(),
+        incomplete: Joi.boolean(),
+        buyFeeBps: Joi.string().pattern(/^\d+$/),
+        sellFeeBps: Joi.string().pattern(/^\d+$/),
+        feeTakenOnTransfer: Joi.boolean(),
+        externalTransferFailed: Joi.boolean(),
+        sellReverted: Joi.boolean(),
+      })
+    )
+    .optional(),
   simulationError: Joi.boolean().optional(),
   simulationStatus: Joi.string().required(),
   gasPriceWei: Joi.string().required(),
@@ -104,6 +118,18 @@ export const QuoteResponseSchemaJoi = Joi.object().keys({
 })
 
 export type QuoteResponse = {
+  tokenFeeDiagnostics?: Record<
+    string,
+    {
+      status: 'measured' | 'no-pair' | 'unsupported' | 'rpc-error' | 'skipped' | 'unknown'
+      incomplete?: boolean
+      buyFeeBps?: string
+      sellFeeBps?: string
+      feeTakenOnTransfer?: boolean
+      externalTransferFailed?: boolean
+      sellReverted?: boolean
+    }
+  >
   quoteId: string
   amount: string
   amountDecimals: string

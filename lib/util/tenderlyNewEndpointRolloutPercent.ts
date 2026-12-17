@@ -1,6 +1,9 @@
 import { ChainId } from '@ring-protocol/sdk-core'
 
 export const TENDERLY_NEW_ENDPOINT_ROLLOUT_PERCENT: { [chain in ChainId]: number } = {
+  [ChainId.LINEA]: 0,
+  [ChainId.TEMPO]: 0,
+  [ChainId.ELYSIUM]: 0,
   [ChainId.ARC]: 0,
   [ChainId.INK]: 0,
   [ChainId.ROBINHOOD]: 0, // Keep the new Tenderly endpoint rollout disabled on this chain.

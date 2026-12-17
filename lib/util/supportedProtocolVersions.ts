@@ -13,6 +13,9 @@ export type URVersionsToProtocolVersionsMapping = {
 }
 
 export const URVersionsToProtocolVersions: URVersionsToProtocolVersionsMapping = {
+  // The shared SDK knows these upstream ABIs, but Ring has no execution deployment for them.
+  [UniversalRouterVersion.V2_1_2]: [],
+  [UniversalRouterVersion.V2_2_0]: [],
   [UniversalRouterVersion.V2_1_1]: [Protocol.V2, Protocol.V3, Protocol.V4],
   [UniversalRouterVersion.V1_2]: [Protocol.V2, Protocol.V3],
   [UniversalRouterVersion.V2_0]: [Protocol.FEWV2, Protocol.V2, Protocol.V3, Protocol.V4],

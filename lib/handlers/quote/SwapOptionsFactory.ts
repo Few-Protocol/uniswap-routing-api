@@ -1,5 +1,10 @@
 import { ChainId, Currency, CurrencyAmount } from '@ring-protocol/sdk-core'
-import { SwapOptions, SwapOptionsSwapRouter02, SwapOptionsUniversalRouter, SwapType } from '@ring-protocol/smart-order-router'
+import {
+  SwapOptions,
+  SwapOptionsSwapRouter02,
+  SwapOptionsUniversalRouter,
+  SwapType,
+} from '@ring-protocol/smart-order-router'
 import JSBI from 'jsbi'
 import { TradeTypeParam } from './schema/quote-schema'
 import { computePortionAmount, parseDeadline, parseSlippageTolerance, populateFeeOptions } from '../shared'
@@ -121,7 +126,7 @@ export class SwapOptionsFactory {
     permitSigDeadline,
     simulateFromAddress,
   }: SwapOptionsUniversalRouterInput): SwapOptionsUniversalRouter | undefined {
-    if (!slippageTolerance) {
+    if (slippageTolerance === undefined) {
       return undefined
     }
 
@@ -184,7 +189,7 @@ export class SwapOptionsFactory {
     permitSigDeadline,
     simulateFromAddress,
   }: SwapOptionsSwapRouter02Input): SwapOptionsSwapRouter02 | undefined {
-    if (!slippageTolerance) {
+    if (slippageTolerance === undefined) {
       return undefined
     }
 

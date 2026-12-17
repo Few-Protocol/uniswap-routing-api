@@ -164,7 +164,7 @@ export class RoutingCachingStack extends cdk.NestedStack {
           entry: path.join(__dirname, '../../lib/cron/cache-pools.ts'),
           handler: 'handler',
           timeout: Duration.seconds(900),
-          memorySize: chainId === ChainId.BASE ? 1024 : 1024,//3008 : 2560,
+          memorySize: chainId === ChainId.BASE ? 1024 : 1024, //3008 : 2560,
           bundling: {
             minify: true,
             sourceMap: true,
@@ -181,7 +181,8 @@ export class RoutingCachingStack extends cdk.NestedStack {
             ALCHEMY_QUERY_KEY: this.alchemyQueryKey ?? '',
             ALCHEMY_QUERY_KEY_2: this.alchemyQueryKey2 ?? '',
             GRAPH_BASE_V4_SUBGRAPH_ID: this.graphBaseV4SubgraphId ?? '',
-            GRAPH_BEARER_TOKEN: chainId === ChainId.XLAYER_MAINNET ? this.graphBearerToken_X_LAYER ?? '' : this.graphBearerToken ?? '',
+            GRAPH_BEARER_TOKEN:
+              chainId === ChainId.XLAYER_MAINNET ? this.graphBearerToken_X_LAYER ?? '' : this.graphBearerToken ?? '',
             GRAPH_BEARER_TOKEN_X_LAYER: this.graphBearerToken_X_LAYER ?? '',
             GRAPH_BEARER_TOKEN_HYPER: this.graphBearerToken_HYPER ?? '',
             GRAPH_BEARER_TOKEN_BNB: this.graphBearerToken_BNB ?? '',

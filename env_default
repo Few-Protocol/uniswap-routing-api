@@ -57,7 +57,7 @@ GRAPH_BEARER_TOKEN=
 # Optional: use the real MegaETH FEWV2 subgraph after it is deployed; empty falls back to runtime pool lookup.
 MEGAETH_FEWV2_SUBGRAPH_URL=
 
-# Uniswap GraphQL configuration
+# Optional legacy token fee service. Leave both empty for SOR on-chain detection.
 GQL_URL=
 GQL_H_ORGN=
 

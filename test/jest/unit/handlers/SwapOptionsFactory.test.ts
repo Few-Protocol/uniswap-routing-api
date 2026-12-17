@@ -1,7 +1,7 @@
 import { Factory } from 'fishery'
 
 import { ChainId, Percent, Token } from '@ring-protocol/sdk-core'
-import { TradeTypeParam } from '../../../../lib/handlers/quote/schema/quote-schema'
+import { QuoteQueryParamsJoi, TradeTypeParam } from '../../../../lib/handlers/quote/schema/quote-schema'
 import { expect, jest } from '@jest/globals'
 import { SwapType } from '@ring-protocol/smart-order-router'
 import { utils } from 'ethers'
@@ -332,6 +332,34 @@ const SwapRouter02InputFactory = swapRouter02InputFactory.define(() => ({
   recipient: 'recipient',
   amountRaw: '100000000000000000',
 }))
+
+describe('Quote slippage', () => {
+  const query = {
+    tokenInAddress: 'ETH',
+    tokenOutAddress: 'USDC',
+    tokenInChainId: 1,
+    tokenOutChainId: 1,
+    type: 'exactIn',
+    amount: '1000',
+  }
+
+  it.each(['0', '0.29'])('preserves %s%% on both router paths', (raw) => {
+    const { error, value } = QuoteQueryParamsJoi.validate({ ...query, slippageTolerance: raw })
+    expect(error).toBeUndefined()
+    const input = { slippageTolerance: value.slippageTolerance }
+    const expected = new Percent(raw === '0' ? 0 : 29, 10_000)
+    expect(
+      SwapOptionsFactory.createUniversalRouterOptions(UniversalRouterInputFactory.build(input))?.slippageTolerance
+    ).toEqual(expected)
+    expect(
+      SwapOptionsFactory.createSwapRouter02Options(SwapRouter02InputFactory.build(input))?.slippageTolerance
+    ).toEqual(expected)
+  })
+
+  it.each(['0.005', '0.291', '20.001'])('rejects %s%% without rounding', (slippageTolerance) => {
+    expect(QuoteQueryParamsJoi.validate({ ...query, slippageTolerance }).error).toBeDefined()
+  })
+})
 
 describe('SwapOptionsFactory - Swap Router 02', () => {
   afterEach(() => {

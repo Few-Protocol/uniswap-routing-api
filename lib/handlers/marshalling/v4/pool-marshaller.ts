@@ -1,7 +1,8 @@
-import { Pool } from '@ring-protocol/v4-sdk'
+import { DYNAMIC_FEE_FLAG, Pool } from '@ring-protocol/v4-sdk'
 import { MarshalledCurrency, TokenMarshaller } from '../token-marshaller'
 import { Protocol } from '@ring-protocol/router-sdk'
 import { FeeAmount } from '@ring-protocol/v3-sdk'
+import { isPoolFeeDynamic } from '@ring-protocol/smart-order-router'
 
 export interface MarshalledPool {
   protocol: Protocol
@@ -21,7 +22,9 @@ export class PoolMarshaller {
       protocol: Protocol.V4,
       token0: TokenMarshaller.marshal(pool.token0),
       token1: TokenMarshaller.marshal(pool.token1),
-      fee: pool.fee,
+      fee: isPoolFeeDynamic(pool.token0, pool.token1, pool.tickSpacing, pool.hooks, pool.poolId)
+        ? DYNAMIC_FEE_FLAG
+        : pool.fee,
       tickSpacing: pool.tickSpacing,
       hooks: pool.hooks,
       sqrtRatioX96: pool.sqrtRatioX96.toString(),
