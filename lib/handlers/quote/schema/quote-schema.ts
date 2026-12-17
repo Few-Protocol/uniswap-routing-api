@@ -37,7 +37,14 @@ export const QuoteQueryParamsJoi = Joi.object({
   recipient: Joi.string()
     .pattern(new RegExp(/^0x[a-fA-F0-9]{40}$/))
     .optional(),
-  slippageTolerance: Joi.number().min(0).max(20).precision(2).optional(),
+  // Joi.precision rounds while coercing query strings. Reject sub-bps input instead.
+  slippageTolerance: BaseJoi.number()
+    .min(0)
+    .max(20)
+    .custom((value: number, helpers: BaseJoi.CustomHelpers) =>
+      Number(value.toFixed(2)) === value ? value : helpers.error('number.precision', { limit: 2 })
+    )
+    .optional(),
   deadline: Joi.number().max(10800).optional(), // 180 mins, same as interface max
   algorithm: Joi.string().valid('alpha', 'legacy').optional(),
   gasPriceWei: Joi.string()

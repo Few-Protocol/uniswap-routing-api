@@ -121,7 +121,7 @@ export class SwapOptionsFactory {
     permitSigDeadline,
     simulateFromAddress,
   }: SwapOptionsUniversalRouterInput): SwapOptionsUniversalRouter | undefined {
-    if (!slippageTolerance) {
+    if (slippageTolerance === undefined) {
       return undefined
     }
 
@@ -184,7 +184,7 @@ export class SwapOptionsFactory {
     permitSigDeadline,
     simulateFromAddress,
   }: SwapOptionsSwapRouter02Input): SwapOptionsSwapRouter02 | undefined {
-    if (!slippageTolerance) {
+    if (slippageTolerance === undefined) {
       return undefined
     }
 

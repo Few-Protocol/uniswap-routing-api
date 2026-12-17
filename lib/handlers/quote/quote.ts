@@ -113,11 +113,10 @@ export class QuoteHandler extends APIGLambdaHandler<
             {
               statusCode: result?.statusCode,
               errorCode: result?.errorCode,
-              detail: result?.detail,
             },
             `Quote 4XX Error [${result?.statusCode}] on ${ID_TO_NETWORK_NAME(chainId)} with errorCode '${
               result?.errorCode
-            }': ${result?.detail}`
+            }'`
           )
           break
         case 500:
@@ -135,11 +134,10 @@ export class QuoteHandler extends APIGLambdaHandler<
             {
               statusCode: result?.statusCode,
               errorCode: result?.errorCode,
-              detail: result?.detail,
             },
             `Quote 5XX Error [${result?.statusCode}] on ${ID_TO_NETWORK_NAME(chainId)} with errorCode '${
               result?.errorCode
-            }': ${result?.detail}`
+            }'`
           )
           break
       }
@@ -155,7 +153,7 @@ export class QuoteHandler extends APIGLambdaHandler<
         MetricLoggerUnit.Count
       )
 
-      log.error(`Quote 5XX Error on ${ID_TO_NETWORK_NAME(chainId)} with exception '${err}'`)
+      log.error({ errorType: err instanceof Error ? err.name : typeof err }, `Quote 5XX Error on ${ID_TO_NETWORK_NAME(chainId)}`)
 
       throw err
     } finally {
@@ -441,7 +439,7 @@ export class QuoteHandler extends APIGLambdaHandler<
             tokenPairSymbolChain,
             type,
             routingConfig: routingConfig,
-            swapParams,
+            slippageTolerance: refresh.slippageTolerance,
             intent,
             gasToken,
           },
@@ -478,7 +476,7 @@ export class QuoteHandler extends APIGLambdaHandler<
             tokenPairSymbolChain,
             type,
             routingConfig: routingConfig,
-            swapParams,
+            slippageTolerance: refresh.slippageTolerance,
             gasToken,
           },
           `Exact Out Swap: Want ${amount.toExact()} ${amount.currency.symbol} Give: ${

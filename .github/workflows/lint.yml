@@ -18,7 +18,7 @@ jobs:
     steps:
       # This action should be the first step of your job, and should be loaded on every separate job.
       # If this action is not loaded first, it will not be able to see or block any requests that occured prior to the action running.
-      - uses: bullfrogsec/bullfrog@dcde5841b19b7ef693224207a7fdec67fce604db # v0.8.3
+      - uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
         with:
           # List of IPs to allow outbound connections to.
           # By default, only localhost and IPs required for the essential operations of Github Actions are allowed.
@@ -41,11 +41,13 @@ jobs:
       - name: Set up node
         uses: actions/setup-node@3235b876344d2a9aa001b8d1453c930bba69e610 # v3
         with:
-          node-version: 18.x
+          node-version: 22.x
           registry-url: https://registry.npmjs.org
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Install only the locked formatter outside the project
+        run: |
+          npm install --prefix "$RUNNER_TEMP/format" --ignore-scripts --no-audit --no-fund prettier@2.8.8
+          ln -s "$RUNNER_TEMP/format/node_modules" node_modules
 
       - name: Run linters
         uses: wearerequired/lint-action@42567b31ed576cdd5a431d77ca5bc8822430d1d0 # v1

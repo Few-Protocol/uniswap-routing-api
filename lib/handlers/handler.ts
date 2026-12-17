@@ -121,7 +121,8 @@ export abstract class APIGLambdaHandler<CInj, RInj extends BaseRInj, ReqBody, Re
             requestId: context.awsRequestId,
           })
 
-          log.info({ event, context }, 'Request started.')
+          // Both query parameters and returned calldata may contain a signed permit.
+          log.info({ method: event.httpMethod }, 'Request started.')
 
           let requestBody: ReqBody
           let requestQueryParams: ReqQueryParams
@@ -135,7 +136,10 @@ export abstract class APIGLambdaHandler<CInj, RInj extends BaseRInj, ReqBody, Re
             requestBody = requestValidation.requestBody
             requestQueryParams = requestValidation.requestQueryParams
           } catch (err) {
-            log.error({ err }, 'Unexpected error validating request')
+            log.error(
+              { errorType: err instanceof Error ? err.name : typeof err },
+              'Unexpected error validating request'
+            )
             return INTERNAL_ERROR()
           }
 
@@ -155,7 +159,10 @@ export abstract class APIGLambdaHandler<CInj, RInj extends BaseRInj, ReqBody, Re
               metric
             )
           } catch (err) {
-            log.error({ err, event }, 'Unexpected error building request injected.')
+            log.error(
+              { errorType: err instanceof Error ? err.name : typeof err },
+              'Unexpected error building request injected.'
+            )
             return INTERNAL_ERROR()
           }
 
@@ -177,24 +184,20 @@ export abstract class APIGLambdaHandler<CInj, RInj extends BaseRInj, ReqBody, Re
             })
 
             if (this.isError(handleRequestResult)) {
-              log.info({ handleRequestResult }, 'Handler did not return a 200')
               const { statusCode, detail, errorCode } = handleRequestResult
               const response = JSON.stringify({ detail, errorCode, id })
 
-              log.info({ statusCode, response }, `Request ended. ${statusCode}`)
+              log.info({ statusCode, errorCode }, `Request ended. ${statusCode}`)
               return {
                 statusCode,
                 body: response,
               }
             } else {
-              log.info(
-                { requestBody, requestQueryParams, requestDuration: Date.now() - requestStart },
-                'Handler returned 200'
-              )
+              log.info({ requestDuration: Date.now() - requestStart }, 'Handler returned 200')
               ;({ body, statusCode } = handleRequestResult)
             }
           } catch (err) {
-            log.error({ err }, 'Unexpected error in handler')
+            log.error({ errorType: err instanceof Error ? err.name : typeof err }, 'Unexpected error in handler')
             return INTERNAL_ERROR(id)
           }
 
@@ -208,11 +211,14 @@ export abstract class APIGLambdaHandler<CInj, RInj extends BaseRInj, ReqBody, Re
 
             response = responseValidation.response
           } catch (err) {
-            log.error({ err }, 'Unexpected error validating response')
+            log.error(
+              { errorType: err instanceof Error ? err.name : typeof err },
+              'Unexpected error validating response'
+            )
             return INTERNAL_ERROR(id)
           }
 
-          log.info({ statusCode, response }, `Request ended. ${statusCode}`)
+          log.info({ statusCode }, `Request ended. ${statusCode}`)
 
           this.afterHandler(metric, response, requestStart)
 
@@ -279,7 +285,7 @@ export abstract class APIGLambdaHandler<CInj, RInj extends BaseRInj, ReqBody, Re
       })
 
       if (queryParamsValidation.error) {
-        log.info({ queryParamsValidation }, 'Request failed validation')
+        log.info({ fields: queryParamsValidation.error.details.map((d) => d.path) }, 'Request failed validation')
         return {
           state: 'invalid',
           errorResponse: {
@@ -305,7 +311,7 @@ export abstract class APIGLambdaHandler<CInj, RInj extends BaseRInj, ReqBody, Re
       })
 
       if (bodyValidation.error) {
-        log.info({ bodyValidation }, 'Request failed validation')
+        log.info({ fields: bodyValidation.error.details.map((d) => d.path) }, 'Request failed validation')
         return {
           state: 'invalid',
           errorResponse: {
@@ -345,10 +351,7 @@ export abstract class APIGLambdaHandler<CInj, RInj extends BaseRInj, ReqBody, Re
     })
 
     if (res.error) {
-      log.error(
-        { error: res.error?.details, errors: res.errors?.details, body },
-        'Unexpected error. Response failed validation.'
-      )
+      log.error({ fields: res.error.details.map((d) => d.path) }, 'Unexpected error. Response failed validation.')
       return {
         state: 'invalid',
         errorResponse: INTERNAL_ERROR(id),

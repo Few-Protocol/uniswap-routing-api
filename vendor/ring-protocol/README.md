@@ -1,19 +1,19 @@
-# Local routing dependencies
+# Routing dependencies
 
-The manifests pin eight SDK builds and the Smart Order Router. This draft uses
-unreleased archives. They are excluded from this public repository.
+The public checkout contains only the manifests and lockfile for eight Ring SDKs and the Smart Order Router. Never add the private archives, extracted sources or registry credentials. Public CI checks the pins and scans PR history for archives. It does not run the application tests.
 
-Obtain the matching vendor directory from the authorized private API checkout.
-Set RING_ARCHIVES to its absolute path and run these commands from the repository root.
+## Private verification
+
+Use a reviewed commit in a trusted private workspace. Obtain the matching archives from the private Unified API checkout. Set RING_ARCHIVES to the absolute path of its vendor/ring-protocol directory.
 
 ```sh
-cp "$RING_ARCHIVES"/ring-protocol-*-rc.3.tgz vendor/ring-protocol/
+node scripts/check-routing-manifests.cjs
+cp "$RING_ARCHIVES"/ring-protocol-*.tgz vendor/ring-protocol/
 npm ci --ignore-scripts
 node scripts/verify-routing-packages.cjs
 npm run build
+npm run test:unit
+npm run test:integ
 ```
 
-The npm lockfile checks archive integrity at installation. The verification script
-checks the exact set of archives, SHA-256 hashes, installed versions and shared
-module identity. Keep all three API lockfiles synchronized. A public checkout
-alone cannot build this draft until the packages are available.
+Check the full test result for the exact commit before approving the change. The private validation workflow pins the Routing API commit and verifies the archives and installed module identity. Keep private bundles, logs and caches out of public CI. Never run a PR checkout with private registry credentials or a privileged PR trigger.
