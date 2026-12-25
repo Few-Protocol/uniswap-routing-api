@@ -1,15 +1,24 @@
-import { ChainId, Ether, TradeType } from '@ring-protocol/sdk-core'
-import { SwapOptions } from '@ring-protocol/smart-order-router'
-import { buildSwapMethodParameters } from '@ring-protocol/smart-order-router/build/main/util/methodParameters'
+import { getFewTokenFromOriginalToken, Pair, Route, Trade } from '@ring-protocol/few-v2-sdk'
+import { Protocol } from '@ring-protocol/router-sdk'
+import { ChainId, Currency, CurrencyAmount, Ether, Percent, Token, TradeType } from '@ring-protocol/sdk-core'
+import { SwapOptions, SwapType } from '@ring-protocol/smart-order-router'
+import {
+  buildSwapMethodParameters,
+  buildTrade,
+} from '@ring-protocol/smart-order-router/build/main/util/methodParameters'
 import {
   CommandParser,
   PoolType,
   RouterTradeAdapter,
   UNIVERSAL_ROUTER_VERSION,
+  UNIVERSAL_ROUTER_ADDRESS,
+  UniversalRouterVersion,
+  SwapRouter,
 } from '@ring-protocol/universal-router-sdk'
 import { BigNumber, constants } from 'ethers'
 import { QuoteHandler } from '../../../../lib/handlers/quote/quote'
 import { QuoteQueryParamsJoi } from '../../../../lib/handlers/quote/schema/quote-schema'
+import { settleSwapRecipient } from '../../../../lib/handlers/quote/util/recipient'
 import { SwapOptionsFactory } from '../../../../lib/handlers/quote/SwapOptionsFactory'
 
 const recipient = '0x3333333333333333333333333333333333333333'
@@ -99,12 +108,12 @@ describe('native settlement errors', () => {
   const trade = nativeTrade(chainId, PoolType.V2Pool, '1')
   const wrapped = Ether.onChain(chainId).wrapped
 
-  function request(route: jest.Mock, tokenOutAddress = 'ETH') {
+  function request(route: jest.Mock, tokenOutAddress = 'ETH', payee = recipient) {
     const handler = new QuoteHandler('native-settlement', Promise.resolve(undefined as any))
     return (handler as any).handleRequestInternal(
       {
         event: { headers: { 'x-universal-router-version': UNIVERSAL_ROUTER_VERSION(chainId) } },
-        requestQueryParams: { ...validatedQuery(chainId, '0.5'), tokenOutAddress },
+        requestQueryParams: { ...validatedQuery(chainId, '0.5'), tokenOutAddress, recipient: payee },
         requestInjected: {
           chainId,
           router: { route },
@@ -118,6 +127,21 @@ describe('native settlement errors', () => {
       Date.now()
     )
   }
+
+  it.each([
+    constants.AddressZero,
+    constants.AddressZero.slice(0, -1) + '1',
+    constants.AddressZero.slice(0, -1) + '2',
+    UNIVERSAL_ROUTER_ADDRESS(UniversalRouterVersion.V1_2, chainId),
+    UNIVERSAL_ROUTER_ADDRESS(UniversalRouterVersion.V2_0, chainId),
+  ])('rejects reserved recipient %s before routing', async (payee) => {
+    const route = jest.fn()
+    await expect(request(route, 'ETH', payee)).resolves.toMatchObject({
+      statusCode: 400,
+      errorCode: 'INVALID_RECIPIENT',
+    })
+    expect(route).not.toHaveBeenCalled()
+  })
 
   it('returns NO_ROUTE without calldata when the SDK rejects a zero minimum', async () => {
     const route = jest.fn(async (_amount, _output, _type, options: SwapOptions) =>
@@ -134,4 +158,142 @@ describe('native settlement errors', () => {
     const error = new Error(message)
     await expect(request(jest.fn().mockRejectedValue(error), output)).rejects.toBe(error)
   })
+})
+
+describe.each([ChainId.MAINNET, ChainId.BNB])('input refunds on chain %i', (chainId) => {
+  it.each([TradeType.EXACT_OUTPUT, TradeType.EXACT_INPUT])(
+    'preserves payout and refunds the caller for trade %i',
+    (tradeType) => {
+      const tokenIn = { address: Ether.onChain(chainId).wrapped.address, decimals: '18', symbol: 'W', chainId }
+      const tokenOut = { address: inputAddress, decimals: '18', symbol: 'OUT', chainId }
+      const amountOut = '100000000000000000'
+      const trade = RouterTradeAdapter.fromClassicQuote({
+        tokenIn: constants.AddressZero,
+        tokenOut: inputAddress,
+        tradeType,
+        route: [
+          [
+            {
+              tokenIn,
+              tokenOut,
+              amountIn,
+              amountOut,
+              type: PoolType.V3Pool,
+              fee: '500',
+              sqrtRatioX96: '79228162514264337593543950336',
+              liquidity: '1000000000000000000000',
+              tickCurrent: '0',
+            },
+          ],
+        ],
+      })
+      const exactIn = tradeType === TradeType.EXACT_INPUT
+      const version = UNIVERSAL_ROUTER_VERSION(chainId)
+      const options = SwapOptionsFactory.assemble({
+        chainId,
+        currencyIn: trade.inputAmount.currency,
+        currencyOut: trade.outputAmount.currency,
+        tradeType: exactIn ? 'exactIn' : 'exactOut',
+        amountRaw: exactIn ? amountIn : amountOut,
+        universalRouterVersion: version,
+        enableUniversalRouter: true,
+        recipient,
+        deadline: exactIn ? undefined : '600',
+        slippageTolerance: '0.5',
+      })!
+      const raw = buildSwapMethodParameters(trade, options, chainId)
+      const result = settleSwapRecipient(raw, trade, options)!
+      expect(result.value).toBe(raw.value)
+      expect(result.to).toBe(raw.to)
+      const parse = (data: string) => SwapRouter.INTERFACE.parseTransaction({ data }).args
+      const before = parse(raw.calldata)
+      const after = parse(result.calldata)
+      expect(after[0]).toBe(before[0])
+      expect(after[2]).toEqual(before[2])
+      const { commands } = CommandParser.parseCalldata(result.calldata, version)
+      const sender = constants.AddressZero.slice(0, -1) + '1'
+      const swap = commands.findIndex((c) => c.commandName.startsWith('V3_SWAP'))
+      expect(commands[swap].params[0].value).toBe(recipient)
+      expect(after[1][swap]).toBe(before[1][swap])
+      expect(commands.find((c) => c.commandName === 'UNWRAP_WETH')?.params[0].value).toBe(sender)
+      expect(
+        commands.find((c) => c.commandName === 'SWEEP' && c.params[0].value === constants.AddressZero)?.params[1].value
+      ).toBe(sender)
+    }
+  )
+})
+
+describe.each([true, false])('FewV2 native input %s', (native) => {
+  it.each([TradeType.EXACT_INPUT, TradeType.EXACT_OUTPUT])(
+    'pays ERC20 output to the requested recipient for trade %i',
+    (tradeType) => {
+      const chainId = ChainId.MAINNET
+      const currencyIn: Currency = native
+        ? Ether.onChain(chainId)
+        : new Token(chainId, '0x2222222222222222222222222222222222222222', 18, 'IN')
+      const currencyOut = new Token(chainId, inputAddress, 18, 'OUT')
+      const tokenIn = getFewTokenFromOriginalToken(currencyIn.wrapped, chainId)
+      const tokenOut = getFewTokenFromOriginalToken(currencyOut, chainId)
+      const reserve = '1000000000000000000000'
+      const pair = new Pair(
+        CurrencyAmount.fromRawAmount(tokenIn, reserve),
+        CurrencyAmount.fromRawAmount(tokenOut, reserve)
+      )
+      const exactIn = tradeType === TradeType.EXACT_INPUT
+      const actual = new Trade(
+        new Route([pair], currencyIn, currencyOut),
+        exactIn
+          ? CurrencyAmount.fromRawAmount(currencyIn, amountIn)
+          : CurrencyAmount.fromRawAmount(currencyOut, '100000000000000000'),
+        tradeType
+      )
+      const input = CurrencyAmount.fromRawAmount(currencyIn, actual.inputAmount.quotient.toString())
+      const output = CurrencyAmount.fromRawAmount(currencyOut, actual.outputAmount.quotient.toString())
+      const trade = buildTrade(currencyIn, tokenIn, currencyOut, tokenOut, tradeType, [
+        {
+          protocol: Protocol.FEWV2,
+          route: { pairs: [pair] },
+          amount: exactIn ? input : output,
+          quote: exactIn ? output : input,
+        } as any,
+      ])
+      const version = UNIVERSAL_ROUTER_VERSION(chainId)
+      const options: SwapOptions = {
+        type: SwapType.UNIVERSAL_ROUTER,
+        recipient,
+        slippageTolerance: new Percent(50, 10000),
+        version,
+        deadlineOrPreviousBlockhash: 2200000000,
+      }
+      const raw = buildSwapMethodParameters(trade, options, chainId)
+      const result = settleSwapRecipient(raw, trade, options)!
+      expect(result).toBeDefined()
+      const { commands } = CommandParser.parseCalldata(result.calldata, version)
+      const settlements = commands.filter(
+        (c) =>
+          c.commandName === 'UNWRAP_FEW_TOKEN' &&
+          String(c.params[0].value).toLowerCase() === tokenOut.address.toLowerCase()
+      )
+      const main = settlements.filter((c) => BigNumber.from(c.params[2].value).gt(0))
+      expect(main).toHaveLength(1)
+      expect(main[0].params[1].value).toBe(recipient)
+      expect(main[0].params[2].value.toString()).toBe(
+        actual.minimumAmountOut(options.slippageTolerance).quotient.toString()
+      )
+      const sender = constants.AddressZero.slice(0, -1) + '1'
+      for (const c of settlements.filter((c) => BigNumber.from(c.params[2].value).isZero())) {
+        expect(c.params[1].value).toBe(sender)
+      }
+
+      // A zero-only unwrap cannot be distinguished from a cleanup.
+      const iface = SwapRouter.INTERFACE
+      const parsed = iface.parseTransaction({ data: raw.calldata })
+      const args = [...parsed.args]
+      const inputs = [...args[1]]
+      inputs[commands.indexOf(main[0])] = inputs[commands.indexOf(settlements[settlements.length - 1])]
+      args[1] = inputs
+      const ambiguous = { ...raw, calldata: iface.encodeFunctionData(parsed.functionFragment, args) }
+      expect(settleSwapRecipient(ambiguous, trade, options)).toBeUndefined()
+    }
+  )
 })

@@ -36,6 +36,7 @@ import { measureDistributionPercentChangeImpact } from '../../util/alpha-config-
 import { MetricsLogger } from 'aws-embedded-metrics'
 import { CurrencyLookup } from '../CurrencyLookup'
 import { SwapOptionsFactory } from './SwapOptionsFactory'
+import { isReservedRecipient, settleSwapRecipient } from './util/recipient'
 import { GlobalRpcProviders } from '../../rpc/GlobalRpcProviders'
 import { adhocCorrectGasUsed } from '../../util/estimateGasUsed'
 import { adhocCorrectGasUsedUSD } from '../../util/estimateGasUsedUSD'
@@ -258,6 +259,9 @@ export class QuoteHandler extends APIGLambdaHandler<
     const universalRouterVersion = convertStringRouterVersionToEnum(
       params.event.headers?.['x-universal-router-version']
     )
+    if (recipient && isReservedRecipient(recipient, chainId)) {
+      return { statusCode: 400, errorCode: 'INVALID_RECIPIENT', detail: 'Invalid swap recipient' }
+    }
     const excludedProtocolsFromMixed = protocolVersionsToBeExcludedFromMixed(universalRouterVersion)
     const shouldEnableMixedRouteEthWeth = enableMixedRouteEthWeth(requestSourceHeader)
 
@@ -796,7 +800,7 @@ export class QuoteHandler extends APIGLambdaHandler<
     const routeString = routeAmountsToString(route)
 
     const result: QuoteResponse = {
-      methodParameters,
+      methodParameters: settleSwapRecipient(methodParameters, trade, swapParams),
       blockNumber: blockNumber.toString(),
       amount: amount.quotient.toString(),
       amountDecimals: amount.toExact(),
