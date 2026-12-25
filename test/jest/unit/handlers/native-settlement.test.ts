@@ -48,13 +48,14 @@ function nativeTrade(chainId: ChainId, type: PoolType.V2Pool | PoolType.V3Pool, 
   })
 }
 
-function validatedQuery(chainId: ChainId, slippageTolerance: string) {
+function validatedQuery(chainId: ChainId, slippageTolerance: string, portionBips?: string) {
   const { value, error } = QuoteQueryParamsJoi.validate({
     tokenInAddress: inputAddress,
     tokenOutAddress: chainId === ChainId.MAINNET ? 'ETH' : 'BNB',
     tokenInChainId: chainId,
     tokenOutChainId: chainId,
     amount: amountIn,
+    ...(portionBips !== undefined && { portionBips, portionRecipient: '0x4444444444444444444444444444444444444444' }),
     type: 'exactIn',
     enableUniversalRouter: true,
     recipient,
@@ -108,12 +109,12 @@ describe('native settlement errors', () => {
   const trade = nativeTrade(chainId, PoolType.V2Pool, '1')
   const wrapped = Ether.onChain(chainId).wrapped
 
-  function request(route: jest.Mock, tokenOutAddress = 'ETH', payee = recipient) {
+  function request(route: jest.Mock, tokenOutAddress = 'ETH', payee = recipient, portionBips?: string) {
     const handler = new QuoteHandler('native-settlement', Promise.resolve(undefined as any))
     return (handler as any).handleRequestInternal(
       {
         event: { headers: { 'x-universal-router-version': UNIVERSAL_ROUTER_VERSION(chainId) } },
-        requestQueryParams: { ...validatedQuery(chainId, '0.5'), tokenOutAddress, recipient: payee },
+        requestQueryParams: { ...validatedQuery(chainId, '0.5', portionBips), tokenOutAddress, recipient: payee },
         requestInjected: {
           chainId,
           router: { route },
@@ -141,6 +142,50 @@ describe('native settlement errors', () => {
       errorCode: 'INVALID_RECIPIENT',
     })
     expect(route).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { bps: '0', split: false },
+    { bps: '100', split: false },
+    { bps: undefined, split: false },
+    { bps: undefined, split: true },
+  ])('returns NO_ROUTE for zero native V4 minima ($bps bps, split=$split)', async ({ bps, split }) => {
+    const native = constants.AddressZero
+    const pool = {
+      type: PoolType.V4Pool as const,
+      tokenIn: { address: inputAddress, decimals: '18', symbol: 'IN', chainId },
+      tokenOut: { address: native, decimals: '18', symbol: 'ETH', chainId },
+      amountIn: split ? '505000000000000000' : amountIn,
+      amountOut: '1',
+      fee: '500',
+      tickSpacing: '10',
+      hooks: native,
+      liquidity: '1000000000000000000000',
+      sqrtRatioX96: '79228162514264337593543950336',
+      tickCurrent: '0',
+    }
+    const v4 = RouterTradeAdapter.fromClassicQuote({
+      tokenIn: inputAddress,
+      tokenOut: native,
+      tradeType: TradeType.EXACT_INPUT,
+      route: split ? [[pool], [{ ...pool, fee: '3000', tickSpacing: '60' }]] : [[pool]],
+    })
+    const route = jest.fn(async (_amount, _output, _type, options: SwapOptions) => {
+      expect(v4.minimumAmountOut(options.slippageTolerance).quotient.toString()).toBe(split ? '1' : '0')
+      const methodParameters = buildSwapMethodParameters(v4, options, chainId)
+      const { commands } = CommandParser.parseCalldata(methodParameters.calldata, UNIVERSAL_ROUTER_VERSION(chainId))
+      const payment = commands.find((c) => c.commandName === 'PAY_PORTION')
+      expect(payment?.params[2].value.toString()).toBe(bps)
+      const payout = commands.find((c) => c.commandName === 'SWEEP' && c.params[1].value === recipient)
+      expect(Boolean(payout)).toBe(bps !== undefined)
+      return { trade: v4, methodParameters }
+    })
+    await expect(request(route, 'ETH', recipient, bps)).resolves.toEqual({
+      statusCode: 404,
+      errorCode: 'NO_ROUTE',
+      detail: 'No route found',
+    })
+    expect(route).toHaveBeenCalledTimes(1)
   })
 
   it('returns NO_ROUTE without calldata when the SDK rejects a zero minimum', async () => {

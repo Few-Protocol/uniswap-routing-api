@@ -435,6 +435,24 @@ export class QuoteHandler extends APIGLambdaHandler<
 
         try {
           swapRoute = await router.route(amount, currencyOut, TradeType.EXACT_INPUT, swapParams, routingConfig)
+          // Match SDK 0.2.1 settlement. Two fee-free direct native legs round
+          // separately. Custodied payouts use the combined minimum instead.
+          if (swapRoute?.methodParameters && swapParams && currencyOut.isNative) {
+            const { trade } = swapRoute
+            const { slippageTolerance } = swapParams
+            const directSplit =
+              trade.swaps.length === 2 &&
+              !('fee' in swapParams && swapParams.fee) &&
+              !('flatFee' in swapParams && swapParams.flatFee) &&
+              trade.swaps.every(({ route }) => route.pathOutput.isNative)
+            const zeroMinimum = directSplit
+              ? trade.swaps.every(
+                  ({ outputAmount }) =>
+                    trade.minimumAmountOut(slippageTolerance, outputAmount).quotient.toString() === '0'
+                )
+              : trade.minimumAmountOut(slippageTolerance).quotient.toString() === '0'
+            if (zeroMinimum) swapRoute = null
+          }
         } catch (err) {
           // The SDK refuses to encode a native payout whose minimum rounds to zero.
           if (
