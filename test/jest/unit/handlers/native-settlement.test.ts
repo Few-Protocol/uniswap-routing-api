@@ -1,7 +1,7 @@
 import { getFewTokenFromOriginalToken, Pair, Route, Trade } from '@ring-protocol/few-v2-sdk'
 import { Protocol } from '@ring-protocol/router-sdk'
 import { ChainId, Currency, CurrencyAmount, Ether, Percent, Token, TradeType } from '@ring-protocol/sdk-core'
-import { SwapOptions, SwapType } from '@ring-protocol/smart-order-router'
+import { SimulationStatus, SwapOptions, SwapType } from '@ring-protocol/smart-order-router'
 import {
   buildSwapMethodParameters,
   buildTrade,
@@ -18,6 +18,7 @@ import {
 import { BigNumber, constants } from 'ethers'
 import { QuoteHandler } from '../../../../lib/handlers/quote/quote'
 import { QuoteQueryParamsJoi } from '../../../../lib/handlers/quote/schema/quote-schema'
+import { nativePayoutIsSupported, swapRouter02Minimum } from '../../../../lib/handlers/quote/util/settlement'
 import { settleSwapRecipient } from '../../../../lib/handlers/quote/util/recipient'
 import { SwapOptionsFactory } from '../../../../lib/handlers/quote/SwapOptionsFactory'
 
@@ -386,4 +387,141 @@ describe.each([true, false])('FewV2 native input %s', (native) => {
       expect(settleSwapRecipient(ambiguous, trade, options)).toBeUndefined()
     }
   )
+})
+
+// Run the actual handler and 0.6.4 encoder. Only route discovery and simulation are stubbed.
+describe.each([ChainId.MAINNET, ChainId.BNB])('final swap parameters on %i', (chainId) => {
+  const native = constants.AddressZero
+  const wrapped = Ether.onChain(chainId).wrapped.address
+  const user = '0x5555555555555555555555555555555555555555'
+  async function request(
+    outputs: string[],
+    enableUniversalRouter: boolean,
+    simulationStatus: SimulationStatus,
+    refund = false,
+    mixed = false,
+    portionBips?: string
+  ) {
+    const token = (address: string) => ({ chainId, address, decimals: '18', symbol: 'T' })
+    const quote = RouterTradeAdapter.fromClassicQuote({
+      tokenIn: refund ? native : inputAddress,
+      tokenOut: refund ? inputAddress : native,
+      tradeType: refund ? TradeType.EXACT_OUTPUT : TradeType.EXACT_INPUT,
+      route: outputs.map((amountOut, i) => [
+        {
+          type: mixed && i === 1 ? PoolType.V4Pool : PoolType.V3Pool,
+          tokenIn: token(refund ? wrapped : inputAddress),
+          tokenOut: token(refund ? inputAddress : mixed && i === 1 ? native : wrapped),
+          amountIn: '500',
+          amountOut,
+          fee: ['500', '3000', '10000'][i],
+          sqrtRatioX96: '79228162514264337593543950336',
+          liquidity: '1000000000000000000',
+          tickCurrent: '0',
+          tickSpacing: '10',
+          hooks: native,
+        },
+      ]),
+    })
+    const route = jest.fn(async (_amount, _currency, _type, options: SwapOptions) => {
+      const value = refund ? quote.inputAmount : quote.outputAmount
+      return {
+        trade: quote,
+        quote: value,
+        quoteGasAdjusted: value,
+        simulationStatus,
+        methodParameters: buildSwapMethodParameters(quote, options, chainId),
+        gasPriceWei: BigNumber.from(1),
+        estimatedGasUsed: BigNumber.from(500000),
+        estimatedGasUsedQuoteToken: value,
+        estimatedGasUsedUSD: value,
+        blockNumber: BigNumber.from(10000),
+        route: quote.swaps.map((s) => ({
+          protocol: s.route.protocol,
+          tokenPath: s.route.tokenPath ?? s.route.currencyPath,
+          amount: refund ? s.outputAmount : s.inputAmount,
+          quote: refund ? s.inputAmount : s.outputAmount,
+          route: s.route,
+        })),
+      }
+    })
+    const handler = new QuoteHandler('native-settlement', Promise.resolve(undefined as any))
+    const query = validatedQuery(chainId, '0.5', portionBips)
+    const res = await (handler as any).handleRequestInternal(
+      {
+        event: { headers: { 'x-universal-router-version': UNIVERSAL_ROUTER_VERSION(chainId) } },
+        requestQueryParams: {
+          ...query,
+          enableUniversalRouter,
+          simulateFromAddress: user,
+          ...(refund && { tokenInAddress: query.tokenOutAddress, tokenOutAddress: inputAddress, type: 'exactOut' }),
+        },
+        requestInjected: {
+          id: 'abc',
+          chainId,
+          router: { route },
+          tokenListProvider: {
+            getTokenByAddress: () => (refund ? quote.outputAmount.currency : quote.inputAmount.currency),
+          },
+          log: { info: jest.fn(), debug: jest.fn(), warn: jest.fn() },
+          metric: { putMetric: jest.fn() },
+          v3PoolProvider: { getPoolAddress: () => ({ poolAddress: inputAddress }) },
+          v4PoolProvider: { getPoolId: () => ({ poolId: inputAddress }) },
+        },
+      },
+      Date.now()
+    )
+    expect(route).toHaveBeenCalledTimes(1)
+    return res
+  }
+
+  it.each([{ legs: ['1', '1'] }, { legs: ['1', '1', '1'] }])(
+    'rejects an actual zero SwapRouter02 payout ($legs)',
+    async ({ legs }) => {
+      const res = await request(legs, false, SimulationStatus.Succeeded)
+      expect(res.statusCode).toBe(404)
+      expect(res.body?.methodParameters).toBeUndefined()
+    }
+  )
+
+  it('keeps the real SwapRouter02 minimum after per-trade rounding', async () => {
+    const res = await request(['4049', '6001'], false, SimulationStatus.Succeeded)
+    expect(res.statusCode).toBe(200)
+    expect(res.body.swapRouter02MinimumAmountOut).toBe('9999')
+    expect(res.body.simulationStatus).toBe('SUCCESS')
+  })
+
+  it.each([SimulationStatus.Succeeded, SimulationStatus.Failed])(
+    'invalidates status %s only after a refund rewrite',
+    async (status) => {
+      const unchanged = await request(['4049', '6001'], true, status)
+      expect(unchanged.body.simulationStatus).toBe(status === SimulationStatus.Succeeded ? 'SUCCESS' : 'FAILED')
+      expect(unchanged.body.simulationError).toBe(status === SimulationStatus.Failed)
+      expect(unchanged.body.swapRouter02MinimumAmountOut).toBeUndefined()
+      const updated = await request(['10050'], true, status, true)
+      expect(updated.statusCode).toBe(200)
+      expect(updated.body.methodParameters.calldata).toBeDefined()
+      expect(updated.body.simulationStatus).toBe('UNATTEMPTED')
+      expect(updated.body.simulationError).toBe(false)
+    }
+  )
+
+  it('rejects a native V4 leg with an unchecked wrapped output, not a real wrapped leg', () => {
+    const wrappedTrade = nativeTrade(chainId, PoolType.V3Pool)
+    const asWrapped = { ...wrappedTrade, outputAmount: wrappedTrade.outputAmount.wrapped }
+    expect(nativePayoutIsSupported(asWrapped as typeof wrappedTrade)).toBe(true)
+    const swaps = [{ route: { pathOutput: Ether.onChain(chainId) } }]
+    expect(nativePayoutIsSupported({ ...asWrapped, swaps } as unknown as typeof wrappedTrade)).toBe(false)
+  })
+
+  it('rejects fees on mixed native and wrapped-native outputs before returning calldata', async () => {
+    const res = await request(['4049', '6001'], true, SimulationStatus.Succeeded, false, true, '100')
+    expect(res.statusCode).toBe(404)
+    expect(res.body?.methodParameters).toBeUndefined()
+  })
+})
+
+it('does not infer a Router02 minimum from missing or malformed payout data', () => {
+  expect(swapRouter02Minimum('0x')).toBeUndefined()
+  expect(swapRouter02Minimum('0x12345678')).toBeUndefined()
 })
