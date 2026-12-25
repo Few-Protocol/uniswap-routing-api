@@ -1,7 +1,7 @@
 import { Factory } from 'fishery'
 
 import { ChainId, Percent, Token } from '@ring-protocol/sdk-core'
-import { TradeTypeParam } from '../../../../lib/handlers/quote/schema/quote-schema'
+import { QuoteQueryParamsJoi, TradeTypeParam } from '../../../../lib/handlers/quote/schema/quote-schema'
 import { expect, jest } from '@jest/globals'
 import { SwapType } from '@ring-protocol/smart-order-router'
 import { utils } from 'ethers'
@@ -54,6 +54,36 @@ const UniversalRouterInputFactory = universalRouterInputFactory.define(() => ({
   deadline: '60',
   recipient: 'recipient',
 }))
+
+describe('validated quote slippage', () => {
+  it.each([
+    { enableUniversalRouter: true, tolerance: '0', bps: 0 },
+    { enableUniversalRouter: false, tolerance: '0', bps: 0 },
+    { enableUniversalRouter: true, tolerance: '0.29', bps: 29 },
+    { enableUniversalRouter: true, tolerance: '0.299', bps: 29 },
+  ])(
+    'preserves $tolerance% without rounding up (universal=$enableUniversalRouter)',
+    ({ enableUniversalRouter, tolerance, bps }) => {
+      const { value, error } = QuoteQueryParamsJoi.validate({
+        tokenInAddress: 'USDC',
+        tokenOutAddress: 'ETH',
+        tokenInChainId: 1,
+        tokenOutChainId: 1,
+        type: 'exactIn',
+        amount: '1000000',
+        slippageTolerance: tolerance,
+      })
+      expect(error).toBeUndefined()
+      if (tolerance === '0') expect(value.slippageTolerance).toBe(0)
+      const options = SwapOptionsFactory.assemble({
+        ...UniversalRouterInputFactory.build(),
+        enableUniversalRouter,
+        slippageTolerance: value.slippageTolerance,
+      })
+      expect(options?.slippageTolerance).toEqual(new Percent(bps, 10000))
+    }
+  )
+})
 
 describe('SwapOptionsFactory - Universal Router', () => {
   afterEach(() => {
