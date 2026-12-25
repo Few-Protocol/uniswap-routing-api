@@ -37,7 +37,8 @@ export const QuoteQueryParamsJoi = Joi.object({
   recipient: Joi.string()
     .pattern(new RegExp(/^0x[a-fA-F0-9]{40}$/))
     .optional(),
-  slippageTolerance: Joi.number().min(0).max(20).precision(2).optional(),
+  // Do not let Joi round the requested tolerance up before conversion to basis points.
+  slippageTolerance: Joi.number().min(0).max(20).optional(),
   deadline: Joi.number().max(10800).optional(), // 180 mins, same as interface max
   algorithm: Joi.string().valid('alpha', 'legacy').optional(),
   gasPriceWei: Joi.string()
@@ -91,7 +92,7 @@ export type QuoteQueryParams = {
   amount: string
   type: TradeTypeParam
   recipient?: string
-  slippageTolerance?: string
+  slippageTolerance?: string | number
   deadline?: string
   algorithm?: string
   gasPriceWei?: string

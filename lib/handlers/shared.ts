@@ -323,10 +323,11 @@ export const FEE_ON_TRANSFER_SPECIFIC_CONFIG = (
   } as FeeOnTransferSpecificConfig
 }
 
-export function parseSlippageTolerance(slippageTolerance: string): Percent {
-  // e.g. Inputs of form "1.25%" with 2dp max. Convert to fractional representation => 1.25 => 125 / 10000
-  const slippagePer10k = Math.round(parseFloat(slippageTolerance) * 100)
-  return new Percent(slippagePer10k, 10_000)
+export function parseSlippageTolerance(slippageTolerance: string | number): Percent {
+  // 0.29% is 29 bps despite float noise. Never round a sub-basis-point request up.
+  const percent = Number(slippageTolerance)
+  const nearest = Math.round(percent * 100)
+  return new Percent(nearest / 100 > percent ? nearest - 1 : nearest, 10_000)
 }
 
 export function parseDeadline(deadline: string): number {
