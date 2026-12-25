@@ -10,6 +10,8 @@ To develop on the Routing API you must have an AWS account where you can deploy 
 
 ### Deploying the API
 
+For the Arc/Ink rollout, follow the [beta deployment and acceptance guide](docs/ARC_INK_BETA.md), including the matching Unified and GraphQL candidates.
+
 The best way to develop and test the API is to deploy your own instance to AWS.
 
 1. Install and configure [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/install-cliv2.html) and [AWS CDK V1](https://docs.aws.amazon.com/cdk/latest/guide/getting_started.html).
@@ -47,6 +49,9 @@ The best way to develop and test the API is to deploy your own instance to AWS.
    ```
    npm install && npm run build
    ```
+
+   Robinhood mainnet uses chain ID `4663` and the existing `WEB3_RPC_4663` environment variable pattern. Keep private RPC URLs in local environment configuration or the deployment's RPC secret. V2, V3, and V4 use the existing static-provider fallback when no indexed source is configured. The FewV2 indexer is not deployed yet, so its cache source uses the existing empty provider until the indexer is available; FewV2 indexed routing still needs validation after deployment.
+
 4. To deploy the API run:
    ```
    cdk deploy RoutingAPIStack
