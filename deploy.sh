@@ -60,6 +60,17 @@ if [ "$(git rev-parse --show-toplevel 2>/dev/null)" != "$PWD" ]; then
   exit 1
 fi
 
+# 从提交单独建立索引，避免 assume-unchanged / skip-worktree 隐藏源码改动。
+# 只比对已跟踪的文件，不修改部署工作树的索引或未跟踪的构建产物。
+check_worktree() (
+  local scratch
+  scratch=$(mktemp -d "${TMPDIR:-/tmp}/routing-source.XXXXXXXX") || exit 1
+  trap 'rm -rf -- "$scratch"' EXIT
+  export GIT_INDEX_FILE="$scratch/index"
+  git read-tree --no-sparse-checkout "$DEPLOY_COMMIT" &&
+    git diff --quiet --no-ext-diff --ignore-submodules=untracked --
+)
+
 check_source() {
   local ref commit
   if ! ref=$(git symbolic-ref --no-recurse -q HEAD); then
@@ -74,6 +85,13 @@ check_source() {
     echo "错误: 构建期间 HEAD 已变更，已停止部署" >&2
     exit 1
   fi
+  # 当前索引还可能有 git add -N 登记、尚未暂存内容的新文件。
+  if ! git diff --cached --quiet --no-ext-diff --ignore-submodules=untracked "$DEPLOY_COMMIT" -- ||
+     ! git diff --quiet --no-ext-diff --ignore-submodules=untracked -- ||
+     ! check_worktree; then
+    echo "错误: 无法确认暂存区和已跟踪的文件与部署提交一致，已停止部署" >&2
+    exit 1
+  fi
 }
 
 DEPLOY_COMMIT=$(git rev-parse --verify --quiet 'HEAD^{commit}') || {
@@ -86,7 +104,7 @@ echo -e "${YELLOW}目标分支: ${BRANCH}，提交: ${DEPLOY_COMMIT}${NC}"
 
 # 4. 安装依赖并构建
 echo -e "\n${YELLOW}[4/5] 安装依赖并构建...${NC}"
-npm install
+npm ci
 check_source
 npm run build
 echo -e "${GREEN}✓ 构建完成${NC}"

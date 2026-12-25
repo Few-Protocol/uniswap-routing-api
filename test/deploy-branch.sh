@@ -17,7 +17,11 @@ cat > "$sandbox/bin/npm" <<'STUB'
 set -eu
 echo "${0##*/} $* @ $PWD" >> "$CALLS"
 case "${MUTATE:-}:$*" in
-  'switch:install') git symbolic-ref HEAD refs/heads/ring_main ;;
+  'switch:ci') git symbolic-ref HEAD refs/heads/ring_main ;;
+  'lock:ci') echo changed >> package-lock.json ;;
+  'edit:run build') echo changed >> source.ts ;;
+  'stage:run build') echo changed >> source.ts; git add source.ts ;;
+  'generated:run build') mkdir -p dist lib/types; touch dist/source.js lib/types/out.ts ;;
   'detach:run build') git checkout -q --detach HEAD ;;
   'advance:run build') git commit -q --allow-empty -m advance ;;
 esac
@@ -39,7 +43,7 @@ check() {
     fi
     grep -q '错误' "$sandbox/log"
   else
-    echo "npm install @ $repo" > "$sandbox/expected"
+    echo "npm ci @ $repo" > "$sandbox/expected"
     if [[ $expected != stop-install ]]; then
       echo "npm run build @ $repo" >> "$sandbox/expected"
     fi
@@ -60,11 +64,39 @@ check() {
 cd "$sandbox"
 git -C "$repo" symbolic-ref HEAD refs/heads/ring_main_prod
 check unborn reject -t prod
-git -C "$repo" add deploy.sh
+echo original > "$repo/source.ts"
+echo '{}' > "$repo/package-lock.json"
+git -C "$repo" add deploy.sh source.ts package-lock.json
 git -C "$repo" commit -qm fixture
 git -C "$repo" branch ring_main
 git -C "$repo" tag ring_main_prod
 check production ringprod -t prod
+echo changed > "$repo/source.ts"
+check unstaged reject -t prod
+git -C "$repo" add source.ts
+# The working copy can match HEAD while the staged version differs.
+echo original > "$repo/source.ts"
+check staged-only reject -t prod
+git -C "$repo" reset -q HEAD -- source.ts
+echo added > "$repo/added.ts"
+git -C "$repo" add -N added.ts
+check intent-to-add reject -t prod
+git -C "$repo" reset -q HEAD -- added.ts
+for flag in assume-unchanged skip-worktree; do
+  git -C "$repo" update-index "--$flag" source.ts
+  check "clean-$flag" ringprod -t prod
+  echo changed > "$repo/source.ts"
+  check "dirty-$flag" reject -t prod
+  git -C "$repo" update-index "--no-$flag" source.ts
+  git -C "$repo" checkout -- source.ts
+done
+MUTATE=lock check lockfile-during-install stop-install -t prod
+git -C "$repo" checkout -- package-lock.json
+MUTATE=edit check unstaged-during-build stop-build -t prod
+git -C "$repo" checkout -- source.ts
+MUTATE=stage check staged-during-build stop-build -t prod
+git -C "$repo" checkout HEAD -- source.ts
+MUTATE=generated check generated-files ringprod -t prod
 check wrong-beta reject -t beta
 check missing-target reject
 check duplicate-target reject -t beta -t prod

@@ -429,7 +429,20 @@ export class QuoteHandler extends APIGLambdaHandler<
           }. Chain: ${chainId}`
         )
 
-        swapRoute = await router.route(amount, currencyOut, TradeType.EXACT_INPUT, swapParams, routingConfig)
+        try {
+          swapRoute = await router.route(amount, currencyOut, TradeType.EXACT_INPUT, swapParams, routingConfig)
+        } catch (err) {
+          // The SDK refuses to encode a native payout whose minimum rounds to zero.
+          if (
+            !swapParams ||
+            !currencyOut.isNative ||
+            !(err instanceof Error) ||
+            err.message !== 'ZERO_NATIVE_MINIMUM'
+          ) {
+            throw err
+          }
+          swapRoute = null
+        }
         break
       case 'exactOut':
         amount = CurrencyAmount.fromRawAmount(currencyOut, JSBI.BigInt(amountRaw))
