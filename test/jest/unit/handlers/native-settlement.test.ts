@@ -149,6 +149,51 @@ describe('native settlement errors', () => {
     { bps: '100', split: false },
     { bps: undefined, split: false },
     { bps: undefined, split: true },
+  ])('encodes positive V4 minima and checks payment separately ($bps bps, split=$split)', async ({ bps, split }) => {
+    const native = constants.AddressZero
+    const pool = {
+      type: PoolType.V4Pool as const,
+      tokenIn: { address: inputAddress, decimals: '18', symbol: 'IN', chainId },
+      tokenOut: { address: native, decimals: '18', symbol: 'ETH', chainId },
+      amountIn: split ? '505000000000000000' : amountIn,
+      amountOut: quotedOut,
+      fee: '500',
+      tickSpacing: '10',
+      hooks: native,
+      liquidity: '1000000000000000000000',
+      sqrtRatioX96: '79228162514264337593543950336',
+      tickCurrent: '0',
+    }
+    const v4 = RouterTradeAdapter.fromClassicQuote({
+      tokenIn: inputAddress,
+      tokenOut: native,
+      tradeType: TradeType.EXACT_INPUT,
+      route: split ? [[pool], [{ ...pool, fee: '3000', tickSpacing: '60' }]] : [[pool]],
+    })
+    // Capture actual handler options first. An SDK exception must never skip the assertions below.
+    const route = jest.fn().mockResolvedValue(null)
+    await request(route, 'ETH', recipient, bps)
+    expect(route).toHaveBeenCalledTimes(1)
+    const options: SwapOptions = route.mock.calls[0][3]
+    const methodParameters = buildSwapMethodParameters(v4, options, chainId)
+    const { commands } = CommandParser.parseCalldata(methodParameters.calldata, UNIVERSAL_ROUTER_VERSION(chainId))
+    const payments = commands.filter((c) => c.commandName === 'PAY_PORTION')
+    expect(payments).toHaveLength(bps === undefined ? 0 : 1)
+    expect(payments[0]?.params[2].value.toString()).toBe(bps)
+    const payouts = commands.filter((c) => c.commandName === 'SWEEP' && c.params[1].value === recipient)
+    expect(payouts).toHaveLength(bps === undefined ? 0 : 1)
+    if (bps !== undefined) {
+      expect(commands.indexOf(payments[0])).toBeLessThan(commands.indexOf(payouts[0]))
+      expect(payouts[0].params[0].value).toBe(constants.AddressZero)
+      expect(payouts[0].params[2].value.toString()).toBe('1000000000000000000')
+    }
+  })
+
+  it.each([
+    { bps: '0', split: false },
+    { bps: '100', split: false },
+    { bps: undefined, split: false },
+    { bps: undefined, split: true },
   ])('returns NO_ROUTE for zero native V4 minima ($bps bps, split=$split)', async ({ bps, split }) => {
     const native = constants.AddressZero
     const pool = {
