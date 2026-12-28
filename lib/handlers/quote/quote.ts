@@ -13,6 +13,8 @@ import {
   sortsBefore,
   SwapOptions,
   SwapRoute,
+  SwapType,
+  SWAP_ROUTER_02_ADDRESSES,
   V4_ETH_WETH_FAKE_POOL,
 } from '@ring-protocol/smart-order-router'
 import { Pool as V3Pool } from '@ring-protocol/v3-sdk'
@@ -36,6 +38,8 @@ import { measureDistributionPercentChangeImpact } from '../../util/alpha-config-
 import { MetricsLogger } from 'aws-embedded-metrics'
 import { CurrencyLookup } from '../CurrencyLookup'
 import { SwapOptionsFactory } from './SwapOptionsFactory'
+import { isReservedRecipient, settleSwapRecipient } from './util/recipient'
+import { nativePayoutIsSupported, swapRouter02Minimum } from './util/settlement'
 import { GlobalRpcProviders } from '../../rpc/GlobalRpcProviders'
 import { adhocCorrectGasUsed } from '../../util/estimateGasUsed'
 import { adhocCorrectGasUsedUSD } from '../../util/estimateGasUsedUSD'
@@ -258,6 +262,9 @@ export class QuoteHandler extends APIGLambdaHandler<
     const universalRouterVersion = convertStringRouterVersionToEnum(
       params.event.headers?.['x-universal-router-version']
     )
+    if (recipient && isReservedRecipient(recipient, chainId)) {
+      return { statusCode: 400, errorCode: 'INVALID_RECIPIENT', detail: 'Invalid swap recipient' }
+    }
     const excludedProtocolsFromMixed = protocolVersionsToBeExcludedFromMixed(universalRouterVersion)
     const shouldEnableMixedRouteEthWeth = enableMixedRouteEthWeth(requestSourceHeader)
 
@@ -356,6 +363,7 @@ export class QuoteHandler extends APIGLambdaHandler<
     metric.putMetric(`${intent}Intent`, 1, MetricLoggerUnit.Count)
 
     let swapRoute: SwapRoute | null
+    let swapRouter02MinimumAmountOut: string | undefined
     let amount: CurrencyAmount<Currency>
 
     let tokenPairSymbol = ''
@@ -424,12 +432,44 @@ export class QuoteHandler extends APIGLambdaHandler<
             intent,
             gasToken,
           },
-          `Exact In Swap: Give ${amount.toExact()} ${amount.currency.symbol}, Want: ${
+          `Exact_In_Swap_Give ${amount.toExact()} ${amount.currency.symbol}, Want: ${
             currencyOut.symbol
           }. Chain: ${chainId}`
         )
 
-        swapRoute = await router.route(amount, currencyOut, TradeType.EXACT_INPUT, swapParams, routingConfig)
+        try {
+          swapRoute = await router.route(amount, currencyOut, TradeType.EXACT_INPUT, swapParams, routingConfig)
+          if (swapRoute?.methodParameters && swapParams && currencyOut.isNative) {
+            const { trade, methodParameters } = swapRoute
+            const { slippageTolerance } = swapParams
+            // SOR can upgrade a V4 route to Universal Router even on a legacy request.
+            if (methodParameters.to.toLowerCase() === SWAP_ROUTER_02_ADDRESSES(chainId).toLowerCase()) {
+              swapRouter02MinimumAmountOut = swapRouter02Minimum(methodParameters.calldata)
+              if (!swapRouter02MinimumAmountOut) swapRoute = null
+            } else {
+              const directSplit =
+                trade.swaps.length === 2 &&
+                !('fee' in swapParams && swapParams.fee) &&
+                !('flatFee' in swapParams && swapParams.flatFee) &&
+                trade.swaps.every(({ route }) => route.pathOutput.isNative)
+              const zeroMinimum = directSplit
+                ? trade.swaps.every(
+                    ({ outputAmount }) =>
+                      trade.minimumAmountOut(slippageTolerance, outputAmount).quotient.toString() === '0'
+                  )
+                : trade.minimumAmountOut(slippageTolerance).quotient.toString() === '0'
+              if (zeroMinimum) swapRoute = null
+            }
+          }
+        } catch (err) {
+          if (
+            !swapParams ||
+            !(err instanceof Error) ||
+            !(err.message === 'UNSUPPORTED_MIXED_NATIVE_OUTPUT' ||
+              (currencyOut.isNative && err.message === 'ZERO_NATIVE_MINIMUM'))
+          ) throw err
+          swapRoute = null
+        }
         break
       case 'exactOut':
         amount = CurrencyAmount.fromRawAmount(currencyOut, JSBI.BigInt(amountRaw))
@@ -463,11 +503,20 @@ export class QuoteHandler extends APIGLambdaHandler<
           }. Chain: ${chainId}`
         )
 
-        swapRoute = await router.route(amount, currencyIn, TradeType.EXACT_OUTPUT, swapParams, routingConfig)
+        try {
+          swapRoute = await router.route(amount, currencyIn, TradeType.EXACT_OUTPUT, swapParams, routingConfig)
+        } catch (err) {
+          if (!swapParams || !(err instanceof Error) || err.message !== 'UNSUPPORTED_MIXED_NATIVE_OUTPUT') throw err
+          swapRoute = null
+        }
         break
       default:
         throw new Error('Invalid swap type')
     }
+
+    // SDK 0.2.2 is still installed. Guard the same unsupported combinations
+    // even when the client supplied a quote without requesting calldata.
+    if (swapRoute && !nativePayoutIsSupported(swapRoute.trade, swapParams)) swapRoute = null
 
     if (!swapRoute) {
       log.info(
@@ -497,13 +546,23 @@ export class QuoteHandler extends APIGLambdaHandler<
       estimatedGasUsedUSD: preProcessedEstimatedGasUsedUSD,
       estimatedGasUsedGasToken,
       gasPriceWei,
-      methodParameters,
+      methodParameters: originalMethod,
       blockNumber,
-      simulationStatus,
+      simulationStatus: originalStatus,
       hitsCachedRoute,
       portionAmount: outputPortionAmount, // TODO: name it back to portionAmount,
       trade,
     } = swapRoute
+
+    const methodParameters = settleSwapRecipient(originalMethod, trade, swapParams)
+    // A simulation only describes the exact transaction that SOR submitted.
+    // A legacy simulation may also target Router02 after SOR upgraded a V4 route.
+    const sameTarget =
+      methodParameters &&
+      (swapParams?.type !== SwapType.SWAP_ROUTER_02 ||
+        methodParameters.to.toLowerCase() === SWAP_ROUTER_02_ADDRESSES(chainId).toLowerCase())
+    const simulationStatus =
+      sameTarget && methodParameters.calldata === originalMethod?.calldata ? originalStatus : undefined
 
     const estimatedGasUsed = adhocCorrectGasUsed(preProcessedEstimatedGasUsed, chainId)
     const estimatedGasUsedUSD = adhocCorrectGasUsedUSD(
@@ -560,7 +619,7 @@ export class QuoteHandler extends APIGLambdaHandler<
           // because in SOR, we intentionally retain the fake pool, when it returns the valid routes
           // https://github.com/Uniswap/smart-order-router/pull/819/files#diff-0eeab2733d13572382be381aa273dddcb38e797adf48c864105fbab2dcf011ffR489
           const pool = nextPool as any
-          if (pool.tickSpacing === V4_ETH_WETH_FAKE_POOL[chainId].tickSpacing) {
+          if (pool.tickSpacing === V4_ETH_WETH_FAKE_POOL[chainId]?.tickSpacing) {
             continue
           }
 
@@ -784,6 +843,7 @@ export class QuoteHandler extends APIGLambdaHandler<
 
     const result: QuoteResponse = {
       methodParameters,
+      ...(swapRouter02MinimumAmountOut && { swapRouter02MinimumAmountOut }),
       blockNumber: blockNumber.toString(),
       amount: amount.quotient.toString(),
       amountDecimals: amount.toExact(),

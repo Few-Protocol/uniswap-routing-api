@@ -47,6 +47,10 @@ export class UniGraphQLProvider implements IUniGraphQLProvider {
    *  */
   private _chainIdToGraphQLChainName(chainId: ChainId): string | undefined {
     switch (chainId) {
+      case ChainId.ARC:
+        return 'ARC'
+      case ChainId.INK:
+        return 'INK'
       case ChainId.MAINNET:
         return 'ETHEREUM'
       case ChainId.SEPOLIA:
@@ -63,6 +67,8 @@ export class UniGraphQLProvider implements IUniGraphQLProvider {
         return 'CELO'
       case ChainId.BNB:
         return 'BNB'
+      case ChainId.ROBINHOOD:
+        return 'ROBINHOOD'
       case ChainId.BASE:
         return 'BASE'
       case ChainId.BASE_SEPOLIA:

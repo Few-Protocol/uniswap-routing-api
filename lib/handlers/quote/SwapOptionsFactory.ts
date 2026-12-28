@@ -1,9 +1,14 @@
 import { ChainId, Currency, CurrencyAmount } from '@ring-protocol/sdk-core'
-import { SwapOptions, SwapOptionsSwapRouter02, SwapOptionsUniversalRouter, SwapType } from '@ring-protocol/smart-order-router'
+import {
+  SwapOptions,
+  SwapOptionsSwapRouter02,
+  SwapOptionsUniversalRouter,
+  SwapType,
+} from '@ring-protocol/smart-order-router'
 import JSBI from 'jsbi'
 import { TradeTypeParam } from './schema/quote-schema'
 import { computePortionAmount, parseDeadline, parseSlippageTolerance, populateFeeOptions } from '../shared'
-import { PermitSingle } from '@uniswap/permit2-sdk'
+import { PermitSingle } from '@ring-protocol/permit2-sdk'
 import { UNIVERSAL_ROUTER_ADDRESS, UniversalRouterVersion } from '@ring-protocol/universal-router-sdk'
 import { utils } from 'ethers'
 
@@ -14,7 +19,7 @@ export type SwapOptionsUniversalRouterInput = {
   tradeType: TradeTypeParam
   universalRouterVersion: UniversalRouterVersion
   amountRaw: string
-  slippageTolerance?: string
+  slippageTolerance?: string | number
   enableUniversalRouter?: boolean
   portionBips?: number
   portionRecipient?: string
@@ -30,7 +35,7 @@ export type SwapOptionsUniversalRouterInput = {
 }
 
 export type SwapOptionsSwapRouter02Input = {
-  slippageTolerance?: string
+  slippageTolerance?: string | number
   deadline?: string
   recipient?: string
   permitSignature?: string
@@ -121,7 +126,7 @@ export class SwapOptionsFactory {
     permitSigDeadline,
     simulateFromAddress,
   }: SwapOptionsUniversalRouterInput): SwapOptionsUniversalRouter | undefined {
-    if (!slippageTolerance) {
+    if (slippageTolerance == null || slippageTolerance === '') {
       return undefined
     }
 
@@ -184,7 +189,7 @@ export class SwapOptionsFactory {
     permitSigDeadline,
     simulateFromAddress,
   }: SwapOptionsSwapRouter02Input): SwapOptionsSwapRouter02 | undefined {
-    if (!slippageTolerance) {
+    if (slippageTolerance == null || slippageTolerance === '') {
       return undefined
     }
 

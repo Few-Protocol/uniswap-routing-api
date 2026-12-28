@@ -95,6 +95,7 @@ export const QuoteResponseSchemaJoi = Joi.object().keys({
     value: Joi.string().required(),
     to: Joi.string().required(),
   }).optional(),
+  swapRouter02MinimumAmountOut: Joi.string().pattern(/^[1-9][0-9]*$/).optional(),
   hitsCachedRoutes: Joi.boolean().optional(),
   portionBips: Joi.number().optional(),
   portionRecipient: Joi.string().optional(),
@@ -126,6 +127,7 @@ export type QuoteResponse = {
   route: Array<SupportedPoolInRoute[]>
   routeString: string
   methodParameters?: MethodParameters
+  swapRouter02MinimumAmountOut?: string
   hitsCachedRoutes?: boolean
   portionBips?: number
   portionRecipient?: string
