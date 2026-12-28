@@ -15,7 +15,7 @@ import {
   UniversalRouterVersion,
   SwapRouter,
 } from '@ring-protocol/universal-router-sdk'
-import { BigNumber, constants } from 'ethers'
+import { BigNumber, constants, utils } from 'ethers'
 import { QuoteHandler } from '../../../../lib/handlers/quote/quote'
 import { QuoteQueryParamsJoi } from '../../../../lib/handlers/quote/schema/quote-schema'
 import { nativePayoutIsSupported, swapRouter02Minimum } from '../../../../lib/handlers/quote/util/settlement'
@@ -372,24 +372,27 @@ describe.each([true, false])('FewV2 native input %s', (native) => {
         actual.minimumAmountOut(options.slippageTolerance).quotient.toString()
       )
       const sender = constants.AddressZero.slice(0, -1) + '1'
-      for (const c of settlements.filter((c) => BigNumber.from(c.params[2].value).isZero())) {
-        expect(c.params[1].value).toBe(sender)
-      }
+      expect(settlements).toHaveLength(1)
 
-      // A zero-only unwrap cannot be distinguished from a cleanup.
+      // SDK 0.2.3 no longer emits a duplicate output cleanup. Build the legacy
+      // zero-minimum sender cleanup explicitly to keep the ambiguity check meaningful.
       const iface = SwapRouter.INTERFACE
       const parsed = iface.parseTransaction({ data: raw.calldata })
       const args = [...parsed.args]
       const inputs = [...args[1]]
-      inputs[commands.indexOf(main[0])] = inputs[commands.indexOf(settlements[settlements.length - 1])]
+      inputs[commands.indexOf(main[0])] = utils.defaultAbiCoder.encode(
+        ['address', 'address', 'uint256'],
+        [tokenOut.address, sender, 0]
+      )
       args[1] = inputs
       const ambiguous = { ...raw, calldata: iface.encodeFunctionData(parsed.functionFragment, args) }
+      expect(ambiguous.calldata).not.toBe(raw.calldata)
       expect(settleSwapRecipient(ambiguous, trade, options)).toBeUndefined()
     }
   )
 })
 
-// Run the actual handler and 0.6.4 encoder. Only route discovery and simulation are stubbed.
+// Run the actual handler and installed SOR encoder. Only route discovery and simulation are stubbed.
 describe.each([ChainId.MAINNET, ChainId.BNB])('final swap parameters on %i', (chainId) => {
   const native = constants.AddressZero
   const wrapped = Ether.onChain(chainId).wrapped.address
